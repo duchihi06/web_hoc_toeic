@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn Thi TOEIC 4 Kỹ Năng ETS — Listening • Reading • Speaking • Writing & Flashcard</title>
+  <meta name="description" content="Hệ thống luyện đề TOEIC 4 Kỹ Năng chi tiết từ bộ đề ETS (Listening có nút bấm nghe & hình ảnh HD rõ nét, Reading giải thích chi tiết, Speaking 11 câu, Writing 8 câu & Flashcard từ vựng)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- THANH ĐIỀU HƯỚNG TRÊN NỀN TRẮNG -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" onclick="app.navigate('dashboard')">
+        <div class="brand-logo">📘</div>
+        <div>
+          <div class="brand-title">TOEIC <span>4 KỸ NĂNG ETS</span></div>
+          <div class="brand-sub">Luyện đề ETS chi tiết • Audio trực tiếp • Flashcard</div>
+        </div>
+      </div>
+
+      <nav class="main-nav" id="mainNav">
+        <button class="nav-btn active" data-view="dashboard" onclick="app.navigate('dashboard')">🏠 Tổng quan</button>
+        <button class="nav-btn" data-view="listening" onclick="app.navigate('listening')">🎧 Listening (P1–4)</button>
+        <button class="nav-btn" data-view="reading" onclick="app.navigate('reading')">📖 Reading (P5–7)</button>
+        <button class="nav-btn" data-view="speaking" onclick="app.navigate('speaking')">🎙️ Speaking (11 câu)</button>
+        <button class="nav-btn" data-view="writing" onclick="app.navigate('writing')">✍️ Writing (8 câu)</button>
+        <button class="nav-btn" data-view="vocab" onclick="app.navigate('vocab')">🃏 Flashcard</button>
+      </nav>
+
+      <div class="topbar-stats">
+        <span class="stat-chip" title="Số câu đề ETS đã luyện">✅ Đã làm: <strong id="topQuestionsDone">0</strong> câu</span>
+        <span class="stat-chip" title="Số từ Flashcard đã thuộc">🃏 Đã thuộc: <strong id="topWordsLearned">0</strong> từ</span>
+        <button class="btn-reset-sm" onclick="app.resetAllProgress()" title="Xóa lịch sử làm bài để làm lại từ đầu">🔄 Làm lại</button>
+        <button class="btn-auth" id="authHeaderBtn" onclick="app.openAuthModal()">👤 <span id="authHeaderLabel">Đăng nhập</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. TRANG TỔNG QUAN -->
+    <section id="view-dashboard" class="view active">
+      <div class="hero-card">
+        <div class="hero-content">
+          <span class="badge-ets">✨ Bộ đề chi tiết từ thư mục đề ETS: ETS 2024 (Test 1 & Test 2) & ETS 2020 (Test 1)</span>
+          <h1>Luyện đề <span class="text-primary">TOEIC 4 Kỹ Năng</span> chuẩn cấu trúc IIG</h1>
+          <p class="hero-desc">
+            Toàn bộ câu hỏi, hình ảnh độ phân giải cao và từ vựng được trích xuất & biên soạn chi tiết từ bộ đề gốc <strong>ETS 2024</strong> và <strong>ETS 2020</strong>:
+            phần <strong>Listening</strong> có hình ảnh rõ nét, kịch bản hội thoại tự nhiên kèm <strong>nút bấm nghe trực tiếp</strong>;
+            phần <strong>Reading, Speaking (11 câu), Writing (8 câu)</strong> có bài mẫu & giải thích cặn kẽ từng câu; phần từ vựng gọn gàng với <strong>Flashcard 3D</strong>.
+          </p>
+          <div class="hero-actions">
+            <button class="btn-primary btn-lg" onclick="app.navigate('listening')">🎧 Luyện Listening Có Nút Nghe</button>
+            <button class="btn-secondary btn-lg" onclick="app.navigate('reading')">📖 Làm Đề Reading ETS</button>
+            <button class="btn-outline btn-lg" onclick="app.navigate('vocab')">🃏 Học Flashcard Từ Vựng</button>
+          </div>
+        </div>
+
+        <div class="hero-kpi-card">
+          <div class="kpi-title">📊 Tiến độ ôn tập của bạn</div>
+          <div class="kpi-grid">
+            <div class="kpi-item">
+              <div class="kpi-val" id="dashDoneCount">0</div>
+              <div class="kpi-lbl">Câu đã làm</div>
+            </div>
+            <div class="kpi-item">
+              <div class="kpi-val text-success" id="dashCorrectPct">0%</div>
+              <div class="kpi-lbl">Tỷ lệ đúng</div>
+            </div>
+            <div class="kpi-item">
+              <div class="kpi-val text-primary" id="dashVocabCount">0 / 80</div>
+              <div class="kpi-lbl">Thẻ đã thuộc</div>
+            </div>
+          </div>
+          <div class="kpi-note">💡 Mọi câu trả lời, bài viết nháp và thẻ từ đã thuộc được tự động lưu trên trình duyệt của bạn.</div>
+        </div>
+      </div>
+
+      <h2 class="section-heading">🎯 Chọn kỹ năng để bắt đầu luyện đề chi tiết</h2>
+      <div class="skill-grid">
+        <div class="skill-card" onclick="app.navigate('listening')">
+          <div class="skill-icon">🎧</div>
+          <div class="skill-tag">Đề ETS 2024 & 2020 • Có nút bấm nghe</div>
+          <h3>1. TOEIC Listening (Part 1 – Part 4)</h3>
+          <p>Tranh mô tả Part 1 & biểu đồ Part 3–4 sắc nét (bấm phóng to được). Tích hợp nút bấm phát Audio hội thoại Nam – Nữ, chỉnh tốc độ đọc, ẩn đáp án như thi thật và giải thích bẫy chi tiết.</p>
+        </div>
+
+        <div class="skill-card" onclick="app.navigate('reading')">
+          <div class="skill-icon">📖</div>
+          <div class="skill-tag">90 câu Part 5 • Đủ Part 6 & Triple Passage P7</div>
+          <h3>2. TOEIC Reading (Part 5 – Part 7)</h3>
+          <p>Trọn bộ câu hỏi gốc từ ETS 2024 Test 1 & ETS 2020 Test 1: điền câu ngắn (P5), hoàn thành văn bản (P6), đọc hiểu đơn – đôi – ba văn bản (P7) kèm bản dịch và phân tích ngữ pháp.</p>
+        </div>
+
+        <div class="skill-card" onclick="app.navigate('speaking')">
+          <div class="skill-icon">🎙️</div>
+          <div class="skill-tag">Đủ 5 dạng • Câu 1 – Câu 11 (0–200 điểm)</div>
+          <h3>3. TOEIC Speaking (11 Câu Chuẩn IIG)</h3>
+          <p>Đọc to đoạn văn có ký hiệu ngữ điệu, tả tranh ETS HD, phản xạ câu hỏi ngắn 15s–30s, trả lời theo bảng lịch trình (có nút nghe câu hỏi) và nêu quan điểm 60s kèm thu âm & bài mẫu.</p>
+        </div>
+
+        <div class="skill-card" onclick="app.navigate('writing')">
+          <div class="skill-icon">✍️</div>
+          <div class="skill-tag">Đủ 3 dạng • Câu 1 – Câu 8 (0–200 điểm)</div>
+          <h3>4. TOEIC Writing (8 Câu Chuẩn IIG)</h3>
+          <p>5 câu đặt câu theo tranh ETS HD với 2 từ bắt buộc, 2 câu viết Email phản hồi khách hàng/đối tác và 1 bài luận Opinion Essay 300+ từ có đếm từ, kiểm tra từ khóa & bài mẫu đạt điểm tối đa.</p>
+        </div>
+
+        <div class="skill-card" onclick="app.navigate('vocab')">
+          <div class="skill-icon">🃏</div>
+          <div class="skill-tag">80 từ & cụm từ cốt lõi trích từ đề ETS</div>
+          <h3>5. Flashcard Từ Vựng TOEIC</h3>
+          <p>Ôn tập nhẹ nhàng bằng thẻ lật 3D hai mặt: phiên âm IPA, nút bấm nghe phát âm chuẩn, câu ví dụ thực tế trích từ đề ETS và mẹo tránh bẫy từng Part.</p>
+        </div>
+      </div>
+
+      <!-- Bảng tóm tắt cấu trúc chuẩn TOEIC 4 kỹ năng -->
+      <div class="card" style="margin-top: 24px;">
+        <h3 class="card-title">📋 Cấu trúc chuẩn đề thi TOEIC 4 Kỹ Năng (IIG / ETS)</h3>
+        <div class="table-scroll">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Kỹ năng</th>
+                <th>Số lượng</th>
+                <th>Thời gian</th>
+                <th>Chi tiết các phần trong đề ôn</th>
+                <th>Thang điểm</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>🎧 Listening</strong></td>
+                <td>100 câu</td>
+                <td>45 phút</td>
+                <td><strong>Part 1:</strong> Tả tranh (6) • <strong>Part 2:</strong> Hỏi–Đáp 3 lựa chọn (25) • <strong>Part 3:</strong> Hội thoại & Biểu đồ (39) • <strong>Part 4:</strong> Độc thoại & Bản đồ (30)</td>
+                <td><span class="pill-blue">5 – 495</span></td>
+              </tr>
+              <tr>
+                <td><strong>📖 Reading</strong></td>
+                <td>100 câu</td>
+                <td>75 phút</td>
+                <td><strong>Part 5:</strong> Điền câu ngắn (30) • <strong>Part 6:</strong> Điền đoạn văn & câu (16) • <strong>Part 7:</strong> Đọc hiểu đơn, đôi & ba văn bản (54)</td>
+                <td><span class="pill-blue">5 – 495</span></td>
+              </tr>
+              <tr>
+                <td><strong>🎙️ Speaking</strong></td>
+                <td>11 câu</td>
+                <td>~20 phút</td>
+                <td><strong>Câu 1–2:</strong> Đọc to • <strong>Câu 3–4:</strong> Tả tranh • <strong>Câu 5–7:</strong> Phản xạ câu hỏi • <strong>Câu 8–10:</strong> Bảng thông tin • <strong>Câu 11:</strong> Nêu quan điểm 60s</td>
+                <td><span class="pill-blue">0 – 200</span></td>
+              </tr>
+              <tr>
+                <td><strong>✍️ Writing</strong></td>
+                <td>8 câu</td>
+                <td>60 phút</td>
+                <td><strong>Câu 1–5:</strong> Viết câu theo tranh dùng 2 từ gợi ý (8p) • <strong>Câu 6–7:</strong> Phản hồi 2 Email (20p) • <strong>Câu 8:</strong> Bài luận ~300 từ (30p)</td>
+                <td><span class="pill-blue">0 – 200</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. LISTENING (PART 1 - 4) -->
+    <section id="view-listening" class="view">
+      <div class="page-header">
+        <div>
+          <h2>🎧 Luyện Đề TOEIC Listening (Part 1 – Part 4)</h2>
+          <p class="subtext">Hình ảnh gốc sắc nét từ thư mục đề ETS • Kịch bản Audio tự biên soạn sát đề • Bấm nút nghe trực tiếp từng câu.</p>
+        </div>
+        <div class="set-picker-box">
+          <label for="listenSetSelect">📚 Chọn bộ đề ETS:</label>
+          <select id="listenSetSelect" onchange="app.switchEtsSet(this.value)"></select>
+        </div>
+      </div>
+
+      <div class="part-tabs" id="listeningPartTabs">
+        <button class="part-tab active" data-part="P1" onclick="app.loadListeningPart('P1')">Part 1: Mô tả tranh (6 câu)</button>
+        <button class="part-tab" data-part="P2" onclick="app.loadListeningPart('P2')">Part 2: Hỏi – Đáp (3 đáp án)</button>
+        <button class="part-tab" data-part="P3" onclick="app.loadListeningPart('P3')">Part 3: Hội thoại & Biểu đồ</button>
+        <button class="part-tab" data-part="P4" onclick="app.loadListeningPart('P4')">Part 4: Độc thoại & Bản đồ</button>
+      </div>
+
+      <!-- Thanh điều khiển Audio Listening -->
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <span>🔊 Tốc độ đọc:</span>
+          <select id="listenSpeedSelect">
+            <option value="0.85">0.85x (Chậm – nghe rõ từng từ)</option>
+            <option value="1" selected>1.0x (Tốc độ chuẩn phòng thi)</option>
+            <option value="1.12">1.12x (Nhanh – luyện phản xạ)</option>
+          </select>
+          <button class="btn-stop-audio" onclick="app.stopAudio()">⏹ Dừng Audio</button>
+        </div>
+        <div class="toolbar-group">
+          <label class="checkbox-lbl">
+            <input type="checkbox" id="peekTranscriptToggle" onchange="app.loadListeningPart(app.state.listenPart)" />
+            Hiện sẵn chữ đáp án ở Part 1 & Part 2 trước khi chọn
+          </label>
+        </div>
+        <div class="audio-live-banner" id="audioLiveStatus">🔈 Bấm nút <strong>"▶ Bấm để nghe"</strong> ở từng câu để bắt đầu nghe.</div>
+      </div>
+
+      <div id="listeningGuideBox" class="guide-banner"></div>
+      <div id="listeningContainer" class="question-stack"></div>
+    </section>
+
+    <!-- 3. READING (PART 5 - 7) -->
+    <section id="view-reading" class="view">
+      <div class="page-header">
+        <div>
+          <h2>📖 Luyện Đề TOEIC Reading (Part 5 – Part 7)</h2>
+          <p class="subtext">Câu hỏi chuẩn xác từ bộ đề ETS kèm bản dịch song ngữ và giải thích ngữ pháp, từ vựng, dẫn chứng chi tiết.</p>
+        </div>
+        <div class="set-picker-box">
+          <label for="readSetSelect">📚 Chọn bộ đề ETS:</label>
+          <select id="readSetSelect" onchange="app.switchEtsSet(this.value)"></select>
+        </div>
+      </div>
+
+      <div class="part-tabs" id="readingPartTabs">
+        <button class="part-tab active" data-part="P5" onclick="app.loadReadingPart('P5')">Part 5: Điền câu ngắn (30 câu)</button>
+        <button class="part-tab" data-part="P6" onclick="app.loadReadingPart('P6')">Part 6: Điền đoạn văn</button>
+        <button class="part-tab" data-part="P7" onclick="app.loadReadingPart('P7')">Part 7: Đọc hiểu (Đơn • Đôi • Ba đoạn)</button>
+      </div>
+
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <span>⏱️ Đồng hồ làm bài Reading: <strong id="readingTimerText" class="mono-timer">75:00</strong></span>
+          <button class="btn-outline btn-sm" id="readingTimerBtn" onclick="app.toggleReadingTimer()">▶ Bắt đầu bấm giờ</button>
+          <button class="btn-outline btn-sm" onclick="app.resetReadingTimer()">↺ Đặt lại 75:00</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="score-live" id="readingPartScore">Kết quả phần này: 0 / 0 câu đúng</span>
+        </div>
+      </div>
+
+      <div id="readingGuideBox" class="guide-banner"></div>
+      <div id="readingContainer" class="question-stack"></div>
+    </section>
+
+    <!-- 4. SPEAKING (11 CÂU) -->
+    <section id="view-speaking" class="view">
+      <div class="page-header">
+        <div>
+          <h2>🎙️ Đề Ôn TOEIC Speaking Chi Tiết (Câu 1 – Câu 11)</h2>
+          <p class="subtext">Đủ 5 phần chuẩn thi máy IIG: có nút nghe đề bài, nút nghe giọng đọc mẫu, đồng hồ đếm ngược chuẩn bị/trả lời và thu âm nghe lại.</p>
+        </div>
+      </div>
+
+      <div class="part-tabs" id="speakingTabs"></div>
+      <div id="speakingContainer" class="question-stack"></div>
+    </section>
+
+    <!-- 5. WRITING (8 CÂU) -->
+    <section id="view-writing" class="view">
+      <div class="page-header">
+        <div>
+          <h2>✍️ Đề Ôn TOEIC Writing Chi Tiết (Câu 1 – Câu 8)</h2>
+          <p class="subtext">Đủ 3 phần chuẩn thi máy IIG: 5 câu viết theo tranh ETS HD (2 từ khóa bắt buộc), 2 Email phản hồi công việc và 1 bài luận Opinion Essay 300+ từ.</p>
+        </div>
+      </div>
+
+      <div class="part-tabs" id="writingTabs"></div>
+      <div id="writingContainer" class="question-stack"></div>
+    </section>
+
+    <!-- 6. FLASHCARD TỪ VỰNG (CHẾ ĐỘ FLASHCARD 3D) -->
+    <section id="view-vocab" class="view">
+      <div class="page-header">
+        <div>
+          <h2>🃏 Flashcard Từ Vựng TOEIC Trích Từ Đề ETS</h2>
+          <p class="subtext">Lật thẻ để xem nghĩa tiếng Việt, câu ví dụ thực tế trong đề thi và mẹo ghi nhớ nhanh. Nhấn phím <kbd>Space</kbd> để lật, <kbd>←</kbd> <kbd>→</kbd> để chuyển thẻ.</p>
+        </div>
+      </div>
+
+      <div class="toolbar-card">
+        <div class="toolbar-group">
+          <label>📌 Phần thi:</label>
+          <select id="vocabPartFilter" onchange="app.onVocabFilterChange()">
+            <option value="ALL">Tất cả các phần (4 Kỹ năng)</option>
+            <option value="P1">Listening Part 1 – Tả tranh</option>
+            <option value="P2">Listening Part 2 – Hỏi đáp</option>
+            <option value="P3">Listening Part 3 – Hội thoại</option>
+            <option value="P4">Listening Part 4 – Độc thoại</option>
+            <option value="P5">Reading Part 5 – Ngữ pháp & Từ loại</option>
+            <option value="P6">Reading Part 6 – Điền đoạn văn</option>
+            <option value="P7">Reading Part 7 – Đọc hiểu</option>
+            <option value="SPK">Speaking – Nói</option>
+            <option value="WRT">Writing – Viết</option>
+          </select>
+
+          <label>🏷️ Chủ đề:</label>
+          <select id="vocabTopicFilter" onchange="app.onVocabFilterChange()">
+            <option value="ALL">Tất cả chủ đề</option>
+            <option value="Business & Contracts">Hợp đồng & Kinh doanh</option>
+            <option value="Office & HR">Văn phòng & Nhân sự</option>
+            <option value="Marketing & Sales">Tiếp thị & Bán hàng</option>
+            <option value="Finance & Banking">Tài chính & Ngân hàng</option>
+            <option value="Travel & Logistics">Du lịch & Vận tải</option>
+            <option value="Manufacturing & Tech">Sản xuất & Công nghệ</option>
+            <option value="Dining & Healthcare">Ẩm thực, Sự kiện & Y tế</option>
+          </select>
+
+          <label>🎯 Trạng thái:</label>
+          <select id="vocabStatusFilter" onchange="app.onVocabFilterChange()">
+            <option value="ALL">Tất cả thẻ</option>
+            <option value="UNLEARNED">Chưa thuộc</option>
+            <option value="LEARNED">Đã thuộc</option>
+          </select>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn-outline btn-sm" onclick="app.shuffleFlashcards()">🔀 Xáo trộn thẻ</button>
+          <span class="pill-blue">Bộ thẻ: <strong id="vocabCountBadge">0</strong> từ</span>
+        </div>
+      </div>
+
+      <!-- Khung Flashcard 3D -->
+      <div class="flashcard-stage" id="flashcardStage">
+        <div class="fc-top-meta">
+          <span id="fcIndexLabel" class="fc-counter">Thẻ 1 / 80</span>
+          <span id="fcMasteryBadge" class="status-pill">Chưa thuộc</span>
+        </div>
+
+        <div class="flashcard-3d" id="flashcard3D" onclick="app.flipFlashcard()">
+          <div class="flashcard-inner" id="flashcardInner">
+            <div class="flashcard-face flashcard-front">
+              <div class="fc-tags">
+                <span class="pill-blue" id="fcPartTag">Part 1</span>
+                <span class="pill-gray" id="fcTopicTag">Office</span>
+              </div>
+              <div class="fc-word" id="fcWord">examine</div>
+              <div class="fc-ipa" id="fcIpa">/ɪɡˈzæm.ɪn/ • (v)</div>
+              <button class="btn-audio-main" onclick="event.stopPropagation(); app.speakCurrentFlashcard()">🔊 Bấm nghe phát âm</button>
+              <div class="fc-hint-tap">👆 Bấm vào thẻ (hoặc nhấn phím Space) để lật xem nghĩa & ví dụ</div>
+            </div>
+
+            <div class="flashcard-face flashcard-back">
+              <div class="fc-back-word" id="fcBackWord">examine (v)</div>
+              <div class="fc-meaning" id="fcMeaning">kiểm tra, xem xét kỹ</div>
+              <div class="fc-example">
+                <div class="fc-ex-en" id="fcExEn"></div>
+                <div class="fc-ex-vi" id="fcExVi"></div>
+                <button class="btn-audio-mini" onclick="event.stopPropagation(); app.speakFlashcardExample()">🔊 Nghe câu ví dụ</button>
+              </div>
+              <div class="fc-tip" id="fcTip"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fc-actions">
+          <button class="btn-outline" onclick="app.prevFlashcard()">⬅️ Thẻ trước</button>
+          <button class="btn-warn-soft" onclick="app.markFlashcard(false)">🔄 Cần ôn lại</button>
+          <button class="btn-success" onclick="app.markFlashcard(true)">✅ Đã thuộc từ này</button>
+          <button class="btn-outline" onclick="app.nextFlashcard()">Thẻ tiếp ➡️</button>
+        </div>
+      </div>
+
+      <!-- Danh sách tra nhanh thẻ bên dưới -->
+      <div class="card" style="margin-top: 24px;">
+        <div class="list-header-row">
+          <h3 class="card-title" style="margin:0;">📑 Tra nhanh các từ trong bộ Flashcard đang lọc</h3>
+          <input type="text" id="vocabSearchInput" class="search-input" placeholder="🔍 Gõ từ tiếng Anh hoặc nghĩa tiếng Việt..." oninput="app.renderVocabQuickList()" />
+        </div>
+        <div id="vocabQuickGrid" class="vocab-quick-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL PHÓNG TO HÌNH ẢNH SẮC NÉT -->
+  <div class="lightbox hidden" id="imageLightbox" onclick="app.closeLightbox()">
+    <div class="lightbox-inner" onclick="event.stopPropagation()">
+      <button class="lightbox-close" onclick="app.closeLightbox()">✕ Đóng</button>
+      <img id="lightboxImg" src="" alt="Hình đề thi TOEIC phóng to" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <!-- MODAL ĐĂNG NHẬP / ĐĂNG KÝ TÀI KHOẢN (LƯU DATABASE NEON POSTGRES) -->
+  <div class="auth-backdrop hidden" id="authModal" onclick="app.closeAuthModal()">
+    <div class="auth-card" onclick="event.stopPropagation()">
+      <div class="auth-header">
+        <h3 id="authModalTitle">👤 Đăng nhập & Lưu tiến trình lên Đám mây</h3>
+        <button class="auth-close" onclick="app.closeAuthModal()">✕</button>
+      </div>
+
+      <div id="authLoggedOutBox">
+        <div class="auth-mode-tabs">
+          <button class="auth-tab active" id="authTabLogin" onclick="app.setAuthTab('login')">🔑 Đăng nhập</button>
+          <button class="auth-tab" id="authTabRegister" onclick="app.setAuthTab('register')">✨ Đăng ký tài khoản</button>
+        </div>
+
+        <p class="auth-sub" id="authDbNotice">Mỗi người dùng có tài khoản riêng, tiến trình làm bài & Flashcard được lưu an toàn trên <strong>Database (Neon Postgres)</strong>.</p>
+
+        <div class="auth-field">
+          <label for="authUsername">Tên đăng nhập (hoặc email viết liền không dấu)</label>
+          <input type="text" id="authUsername" placeholder="Ví dụ: minh_toeic800" autocomplete="username" />
+        </div>
+
+        <div class="auth-field hidden" id="authDisplayNameField">
+          <label for="authDisplayName">Tên hiển thị</label>
+          <input type="text" id="authDisplayName" placeholder="Ví dụ: Nguyễn Văn Minh" />
+        </div>
+
+        <div class="auth-field">
+          <label for="authPassword">Mật khẩu (tối thiểu 6 ký tự)</label>
+          <input type="password" id="authPassword" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+        </div>
+
+        <div id="authErrorMsg" class="auth-msg hidden"></div>
+
+        <button class="btn-primary" style="width:100%; margin-top:6px;" id="authSubmitBtn" onclick="app.submitAuthForm()">🔑 Đăng nhập ngay</button>
+      </div>
+
+      <div id="authLoggedInBox" class="hidden">
+        <div class="auth-profile-box">
+          <div class="auth-avatar">🎓</div>
+          <div>
+            <div class="auth-profile-name" id="authProfileName">Học viên</div>
+            <div class="auth-profile-user" id="authProfileUser">@username</div>
+          </div>
+        </div>
+        <div class="auth-sync-status" id="authSyncStatus">☁️ Tiến trình đang tự động lưu vào Database (Neon Postgres).</div>
+        <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+          <button class="btn-outline" style="flex:1;" onclick="app.syncToCloud(true)">🔄 Đồng bộ ngay</button>
+          <button class="btn-warn-soft" style="flex:1;" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="vocab.js"></script>
+  <script src="data_ets2024.js"></script>
+  <script src="data_ets2024_t2.js"></script>
+  <script src="data_ets2020.js"></script>
+  <script src="data_sw.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
