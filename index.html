@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TOEIC cùng mduc — Luyện đề 4 kỹ năng ETS & Flashcard</title>
-  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: Lộ trình từng Part dạng Timeline, 23 bộ đề ETS 2024/2023/2022/2021/2020 (690 câu Part 5), Audio trực tiếp, hình ảnh HD & EZ Vocab Flashcard." />
+  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: Lộ trình từng Part dạng Timeline, 27 bộ đề ETS 2024/2023/2022/2021/2020 (810 câu Part 5), Audio trực tiếp, hình ảnh HD & EZ Vocab Flashcard." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -27,7 +27,7 @@
           <span class="sb-ico">🏠</span><span>Trang chủ</span>
         </button>
         <button class="sb-item" data-view="syllabus" onclick="app.navigate('syllabus')">
-          <span class="sb-ico">📚</span><span>Kho đề ETS (23 bộ đề)</span>
+          <span class="sb-ico">📚</span><span>Kho đề ETS (27 bộ đề)</span>
         </button>
         <button class="sb-item" data-view="ai" onclick="app.navigate('ai')">
           <span class="sb-ico">🤖</span><span>Trợ lý AI giải đáp</span>
@@ -39,7 +39,7 @@
           <div class="sb-p-title">📊 Tiến độ của bạn</div>
           <div class="sb-p-row"><span>Câu đã làm:</span><strong id="sbDoneCount">0</strong></div>
           <div class="sb-p-row"><span>Tỷ lệ đúng:</span><strong id="sbCorrectPct" class="text-success">0%</strong></div>
-          <div class="sb-p-row"><span>Từ đã thuộc:</span><strong id="sbVocabCount" class="text-accent">0 / 105</strong></div>
+          <div class="sb-p-row"><span>Từ đã thuộc:</span><strong id="sbVocabCount" class="text-accent">0 / 120</strong></div>
         </div>
       </div>
     </aside>
@@ -73,9 +73,9 @@
         <section id="view-dashboard" class="view active">
           <div class="hero-banner-clean">
             <div>
-              <span class="badge-rose">✨ 23 Bộ đề ETS (Trọn bộ 10 đề 2024 + 10 đề 2023 + 2022–2020) (2024 • 2023 • 2022 • 2021 • 2020)</span>
+              <span class="badge-rose">✨ 27 Bộ đề ETS (Trọn bộ 2024, 2023 + ETS 2022 T1–T5–T5 + 2021–2020) (2024 • 2023 • 2022 • 2021 • 2020)</span>
               <h1>Học cùng <span class="text-accent">Mduc</span> — Nâng cao trình độ, mở ra nhiều cơ hội</h1>
-              <p>Luyện thi TOEIC 4 kỹ năng bài bản với <strong>23 bộ đề ETS gốc</strong>, <strong>nút bấm nghe trực tiếp</strong>, <strong>hình ảnh sắc nét HD</strong>, <strong>EZ Vocab Flashcard</strong> và <strong>Trợ lý AI giải đáp 24/7</strong> — tự tin bứt phá điểm số để nắm bắt nhiều cơ hội học tập &amp; sự nghiệp.</p>
+              <p>Luyện thi TOEIC 4 kỹ năng bài bản với <strong>27 bộ đề ETS gốc</strong>, <strong>nút bấm nghe trực tiếp</strong>, <strong>hình ảnh sắc nét HD</strong>, <strong>EZ Vocab Flashcard</strong> và <strong>Trợ lý AI giải đáp 24/7</strong> — tự tin bứt phá điểm số để nắm bắt nhiều cơ hội học tập &amp; sự nghiệp.</p>
               <div class="hero-actions">
                 <button class="btn-accent btn-lg" onclick="app.navigate('syllabus')">📋 Mở Lộ Trình Kho Đề ETS</button>
                 <button class="btn-outline btn-lg" onclick="app.navigate('listening')">🎧 Vào Nghe Ngay (P1–P4)</button>
@@ -94,11 +94,11 @@
                   <div class="kpi-lbl">Độ chính xác</div>
                 </div>
                 <div class="kpi-item">
-                  <div class="kpi-val text-primary" id="dashVocabCount">0 / 105</div>
+                  <div class="kpi-val text-primary" id="dashVocabCount">0 / 120</div>
                   <div class="kpi-lbl">Thẻ đã thuộc</div>
                 </div>
               </div>
-              <div class="kpi-note">Tổng cộng <strong>690 câu Part 5 gốc</strong> • <strong>23 bộ đề ETS</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
+              <div class="kpi-note">Tổng cộng <strong>810 câu Part 5 gốc</strong> • <strong>27 bộ đề ETS</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
             </div>
           </div>
 
@@ -120,7 +120,7 @@
               <p class="subtext">Bấm vào từng đề trong lộ trình dọc bên dưới để làm bài ngay. Điểm số sẽ tự động cập nhật màu xanh lá bên phải.</p>
             </div>
             <div class="set-filter-pills" id="syllabusFilterPills">
-              <button class="sf-pill active" data-sf="ALL" onclick="app.filterSyllabus('ALL', this)">Tất cả (23 bộ đề)</button>
+              <button class="sf-pill active" data-sf="ALL" onclick="app.filterSyllabus('ALL', this)">Tất cả (27 bộ đề)</button>
               <button class="sf-pill" data-sf="LISTEN" onclick="app.filterSyllabus('LISTEN', this)">🎧 Listening (P1–4)</button>
               <button class="sf-pill" data-sf="READ" onclick="app.filterSyllabus('READ', this)">📖 Reading (P5–7)</button>
               <button class="sf-pill" data-sf="SW" onclick="app.filterSyllabus('SW', this)">🎙️ Speaking & Writing</button>
@@ -179,7 +179,7 @@
             <div>
               <button class="back-link-btn" onclick="app.navigate('syllabus')">← Quay lại Lộ trình Kho đề</button>
               <h2>📖 Luyện Đề TOEIC Reading (Part 5 – Part 7)</h2>
-              <p class="subtext">690 câu Part 5 gốc từ Trọn bộ ETS 2024 T1–T10, ETS 2023 T1–T10, ETS 2022 T1, ETS 2021 T1, ETS 2020 T1 kèm đầy đủ Part 6 & Part 7.</p>
+              <p class="subtext">810 câu Part 5 gốc từ Trọn bộ ETS 2024 T1–T10, ETS 2023 T1–T10, ETS 2022 T1–T5, ETS 2021 T1, ETS 2020 T1 kèm đầy đủ Part 6 & Part 7.</p>
             </div>
             <div class="set-picker-box">
               <label for="readSetSelect">📚 Chọn bộ đề:</label>
@@ -245,7 +245,7 @@
 
           <!-- Nhóm chủ đề Flashcard bấm nhanh 1 chạm -->
           <div class="ai-quick-chips" style="margin-bottom:12px;" id="vocabGroupChips">
-            <button class="ai-chip" onclick="app.pickVocabTopic('ALL')">Tất cả (105)</button>
+            <button class="ai-chip" onclick="app.pickVocabTopic('ALL')">Tất cả (120)</button>
             <button class="ai-chip" onclick="app.pickVocabTopic('Business & Contracts')">Hợp đồng & Kinh doanh</button>
             <button class="ai-chip" onclick="app.pickVocabTopic('Office & HR')">Văn phòng & Nhân sự</button>
             <button class="ai-chip" onclick="app.pickVocabTopic('Marketing & Sales')">Tiếp thị & Bán hàng</button>
@@ -297,7 +297,7 @@
 
           <div class="flashcard-stage" id="flashcardStage">
             <div class="fc-top-meta">
-              <span id="fcIndexLabel" class="fc-counter">Thẻ 1 / 105</span>
+              <span id="fcIndexLabel" class="fc-counter">Thẻ 1 / 120</span>
               <span id="fcMasteryBadge" class="status-pill">Chưa thuộc</span>
             </div>
             <div class="flashcard-3d" id="flashcard3D" onclick="app.flipFlashcard()">
@@ -472,6 +472,10 @@
   <script src="data_ets2023_t9.js"></script>
   <script src="data_ets2023_t10.js"></script>
   <script src="data_ets2022.js"></script>
+  <script src="data_ets2022_t2.js"></script>
+  <script src="data_ets2022_t3.js"></script>
+  <script src="data_ets2022_t4.js"></script>
+  <script src="data_ets2022_t5.js"></script>
   <script src="data_ets2021.js"></script>
   <script src="data_ets2020.js"></script>
   <script src="data_sw.js"></script>

@@ -1399,18 +1399,18 @@
     {
       id: "c_read", category: "2skills", bannerClass: "b-indigo",
       miniTag: "Luyện đề Reading cập nhật mới nhất",
-      bigTitle: "READING", bigSub: "690 câu Part 5 • Đủ P6 & P7",
+      bigTitle: "READING", bigSub: "810 câu Part 5 • Đủ P6 & P7",
       title: "Luyện thi TOEIC Đọc hiểu (P5–P7) mục tiêu 700–850+",
       meta: "Đủ 5 năm: ETS 2024 • 2023 • 2022 • 2021 • 2020 (Giải chi tiết)",
-      badge: "690+ CÂU", action: () => { syllabusFilter = "READ"; navigate("syllabus"); }
+      badge: "810+ CÂU", action: () => { syllabusFilter = "READ"; navigate("syllabus"); }
     },
     {
       id: "c_vocab", category: "2skills", bannerClass: "b-green",
       miniTag: "EZ Vocab TOEIC • Flashcard 3D",
-      bigTitle: "FLASHCARD", bigSub: "105 từ trọng điểm ETS",
+      bigTitle: "FLASHCARD", bigSub: "120 từ trọng điểm ETS",
       title: "EZ Vocab TOEIC: Học & ghi nhớ từ vựng cốt lõi qua thẻ lật",
       meta: "Phiên âm IPA • Nút nghe phát âm • Ví dụ thực tế trích từ đề",
-      badge: "105 THẺ", action: () => navigate("vocab")
+      badge: "120 THẺ", action: () => navigate("vocab")
     },
     {
       id: "c_speak", category: "4skills", bannerClass: "b-rose",
@@ -1581,7 +1581,7 @@
       { id: "LISTEN", code: "P2", title: "PART 2: Hỏi – Đáp (Question–Response)", sub: "3 lựa chọn (A)(B)(C) • Ẩn chữ như phòng thi thật", skill: "listening" },
       { id: "LISTEN", code: "P3", title: "PART 3: Hội thoại ngắn & Biểu đồ (Conversations)", sub: "Phân vai giọng Nam – Nữ • Có biểu đồ HD", skill: "listening" },
       { id: "LISTEN", code: "P4", title: "PART 4: Độc thoại & Bản đồ (Talks)", sub: "Thông báo, bản tin • Kèm sơ đồ/lịch trình HD", skill: "listening" },
-      { id: "READ", code: "P5", title: "PART 5: Điền câu ngắn (Incomplete Sentences)", sub: "Tổng cộng 690 câu gốc ETS 2024 / 2023 / 2022 / 2021 / 2020", skill: "reading" },
+      { id: "READ", code: "P5", title: "PART 5: Điền câu ngắn (Incomplete Sentences)", sub: "Tổng cộng 810 câu gốc ETS 2024 / 2023 / 2022 / 2021 / 2020", skill: "reading" },
       { id: "READ", code: "P6", title: "PART 6: Điền đoạn văn (Text Completion)", sub: "Email, thông báo & điền cả câu theo ngữ cảnh", skill: "reading" },
       { id: "READ", code: "P7", title: "PART 7: Đọc hiểu (Single • Double • Triple Passage)", sub: "Dịch song ngữ & dẫn chứng giải thích chi tiết", skill: "reading" }
     ];
