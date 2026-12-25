@@ -46,6 +46,34 @@ export default async function handler(req, res) {
     { role: "user", content: question }
   ];
 
+  // 0. Custom OpenAI-compatible provider (e.g. Key4U: https://api.key4u.vn)
+  const customKey = process.env.KEY4U_API_KEY || process.env.AI_API_KEY;
+  if (customKey) {
+    const baseUrl = (process.env.AI_BASE_URL || "https://api.key4u.vn").replace(/\/+$/, "");
+    const endpoint = baseUrl.endsWith("/v1") ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+    const model = process.env.AI_MODEL || "gemini-3.5-flash-lite";
+    try {
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${customKey}`
+        },
+        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 700 })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const reply = d.choices?.[0]?.message?.content;
+        if (reply) {
+          res.statusCode = 200;
+          return res.end(JSON.stringify({ reply, provider: "key4u", model }));
+        }
+      }
+    } catch (e) {
+      console.error("key4u/custom provider error:", e);
+    }
+  }
+
   // 1. Try Vercel AI Gateway (via API key or OIDC token)
   const gatewayKey = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
   const gatewayModel = process.env.AI_GATEWAY_MODEL || "openai/gpt-4o-mini";
