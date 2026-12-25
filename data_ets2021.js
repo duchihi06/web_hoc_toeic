@@ -2,7 +2,7 @@
 window.ETS_SETS = window.ETS_SETS || {};
 window.ETS_SETS.ets2021_t1 = {
   id: "ets2021_t1",
-  name: "Đề 13: ETS 2021 – Test 1 (30 câu Part 5 gốc)",
+  name: "Đề 17: ETS 2021 – Test 1 (30 câu Part 5 gốc)",
   badge: "ETS 2021",
   listening: {},
   reading: {
