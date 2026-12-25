@@ -5,7 +5,7 @@ window.ETS_SETS = window.ETS_SETS || {};
 
 window.ETS_SETS.ets2023_t1 = {
   id: "ets2023_t1",
-  name: "Đề 3: ETS 2023 – Test 1 (30 câu Part 5 gốc + Nghe & Đọc)",
+  name: "Đề 4: ETS 2023 – Test 1 (30 câu Part 5 gốc + Nghe & Đọc)",
   badge: "ETS 2023",
   listening: {
     P1: {

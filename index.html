@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TOEIC cùng mduc — Luyện đề 4 kỹ năng ETS & Flashcard</title>
-  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: Lộ trình từng Part dạng Timeline, 4 bộ đề ETS 2024/2023/2020 (120 câu Part 5), Audio trực tiếp, hình ảnh HD & EZ Vocab Flashcard." />
+  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: Lộ trình từng Part dạng Timeline, 7 bộ đề ETS 2024/2023/2020 (120 câu Part 5), Audio trực tiếp, hình ảnh HD & EZ Vocab Flashcard." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -27,7 +27,7 @@
           <span class="sb-ico">🏠</span><span>Trang chủ</span>
         </button>
         <button class="sb-item" data-view="syllabus" onclick="app.navigate('syllabus')">
-          <span class="sb-ico">📚</span><span>Kho đề ETS (4 bộ đề)</span>
+          <span class="sb-ico">📚</span><span>Kho đề ETS (7 bộ đề)</span>
         </button>
         <button class="sb-item" data-view="ai" onclick="app.navigate('ai')">
           <span class="sb-ico">🤖</span><span>Trợ lý AI giải đáp</span>
@@ -73,7 +73,7 @@
         <section id="view-dashboard" class="view active">
           <div class="hero-banner-clean">
             <div>
-              <span class="badge-rose">✨ 4 Bộ đề ETS (2024 T1 • 2024 T2 • 2023 T1 • 2020 T1)</span>
+              <span class="badge-rose">✨ 7 Bộ đề ETS đầy đủ 5 năm (2024 • 2023 • 2022 • 2021 • 2020)</span>
               <h1>Chinh phục <span class="text-accent">TOEIC 4 Kỹ Năng</span> rõ ràng & gọn gàng</h1>
               <p>Cấu trúc khóa học trực quan: Chọn chuyên đề ngay bên dưới để vào danh sách đề thi đánh số <strong>01 → 12</strong>, có <strong>nút bấm nghe trực tiếp</strong>, <strong>hình ảnh sắc nét HD</strong>, chấm điểm tự động và <strong>EZ Vocab Flashcard</strong>.</p>
               <div class="hero-actions">
@@ -98,7 +98,7 @@
                   <div class="kpi-lbl">Thẻ đã thuộc</div>
                 </div>
               </div>
-              <div class="kpi-note">Tổng cộng <strong>120 câu Part 5 gốc</strong> • <strong>4 bộ đề ETS</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
+              <div class="kpi-note">Tổng cộng <strong>210 câu Part 5 gốc</strong> • <strong>7 bộ đề ETS</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
             </div>
           </div>
 
@@ -120,7 +120,7 @@
               <p class="subtext">Bấm vào từng đề trong lộ trình dọc bên dưới để làm bài ngay. Điểm số sẽ tự động cập nhật màu xanh lá bên phải.</p>
             </div>
             <div class="set-filter-pills" id="syllabusFilterPills">
-              <button class="sf-pill active" data-sf="ALL" onclick="app.filterSyllabus('ALL', this)">Tất cả (4 bộ đề)</button>
+              <button class="sf-pill active" data-sf="ALL" onclick="app.filterSyllabus('ALL', this)">Tất cả (7 bộ đề)</button>
               <button class="sf-pill" data-sf="LISTEN" onclick="app.filterSyllabus('LISTEN', this)">🎧 Listening (P1–4)</button>
               <button class="sf-pill" data-sf="READ" onclick="app.filterSyllabus('READ', this)">📖 Reading (P5–7)</button>
               <button class="sf-pill" data-sf="SW" onclick="app.filterSyllabus('SW', this)">🎙️ Speaking & Writing</button>
@@ -179,7 +179,7 @@
             <div>
               <button class="back-link-btn" onclick="app.navigate('syllabus')">← Quay lại Lộ trình Kho đề</button>
               <h2>📖 Luyện Đề TOEIC Reading (Part 5 – Part 7)</h2>
-              <p class="subtext">120 câu Part 5 gốc từ ETS 2024 T1, ETS 2024 T2, ETS 2023 T1, ETS 2020 T1 kèm đầy đủ Part 6 & Part 7.</p>
+              <p class="subtext">210 câu Part 5 gốc từ ETS 2024 T1–T3, ETS 2023 T1, ETS 2022 T1, ETS 2021 T1, ETS 2020 T1 kèm đầy đủ Part 6 & Part 7.</p>
             </div>
             <div class="set-picker-box">
               <label for="readSetSelect">📚 Chọn bộ đề:</label>
@@ -442,7 +442,10 @@
   <script src="vocab.js"></script>
   <script src="data_ets2024.js"></script>
   <script src="data_ets2024_t2.js"></script>
+  <script src="data_ets2024_t3.js"></script>
   <script src="data_ets2023.js"></script>
+  <script src="data_ets2022.js"></script>
+  <script src="data_ets2021.js"></script>
   <script src="data_ets2020.js"></script>
   <script src="data_sw.js"></script>
   <script src="app.js"></script>
