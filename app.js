@@ -395,10 +395,12 @@
     const target = document.getElementById("view-" + viewName);
     if (target) target.classList.add("active");
 
-    document.querySelectorAll("#mainNav .nav-btn").forEach((b) => {
+    document.getElementById("sidebar")?.classList.remove("open"); document.querySelectorAll("#mainNav .sb-item, #mainNav .nav-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-view") === viewName);
     });
 
+    if (viewName === "dashboard") renderHomeCourseCards();
+    if (viewName === "syllabus") renderSyllabus();
     if (viewName === "listening") loadListeningPart(state.listenPart);
     if (viewName === "reading") loadReadingPart(state.readPart);
     if (viewName === "speaking") renderSpeakingView();
@@ -459,6 +461,12 @@
     if (elDashDone) elDashDone.textContent = totalDone;
     if (elDashPct) elDashPct.textContent = pct + "%";
     if (elDashVocab) elDashVocab.textContent = `${learnedCnt} / ${totalVocab}`;
+    const sbDone = document.getElementById("sbDoneCount");
+    const sbPct = document.getElementById("sbCorrectPct");
+    const sbVoc = document.getElementById("sbVocabCount");
+    if (sbDone) sbDone.textContent = totalDone;
+    if (sbPct) sbPct.textContent = pct + "%";
+    if (sbVoc) sbVoc.textContent = `${learnedCnt} / ${totalVocab}`;
   }
 
   function resetAllProgress() {
@@ -1370,6 +1378,302 @@
     checkAuthSession();
   }
 
+
+  // ===== TRANG CHỦ: COURSE CARDS + FAVORITES (MẪU 2) =====
+  let homeFilter = "all";
+  let syllabusFilter = "ALL";
+  let syllabusSearch = "";
+
+  const HOME_COURSES = [
+    {
+      id: "c_listen", category: "2skills", bannerClass: "",
+      miniTag: "Bổ trợ kỹ năng Nghe • 4 bộ đề ETS",
+      bigTitle: "LISTENING", bigSub: "Part 1 – Part 4 • Ảnh HD",
+      title: "Luyện đề Nghe TOEIC (P1–P4) – Có nút nghe & Ảnh sắc nét",
+      meta: "4 bộ đề ETS • Audio phân vai Nam/Nữ • Dịch & giải thích bẫy",
+      badge: "AUDIO", action: () => { syllabusFilter = "LISTEN"; navigate("syllabus"); }
+    },
+    {
+      id: "c_read", category: "2skills", bannerClass: "b-indigo",
+      miniTag: "Luyện đề Reading cập nhật mới nhất",
+      bigTitle: "READING", bigSub: "120 câu Part 5 • Đủ P6 & P7",
+      title: "Luyện thi TOEIC Đọc hiểu (P5–P7) mục tiêu 700–850+",
+      meta: "ETS 2024 T1, T2 • ETS 2023 T1 • ETS 2020 T1 (Giải chi tiết)",
+      badge: "120+ CÂU", action: () => { syllabusFilter = "READ"; navigate("syllabus"); }
+    },
+    {
+      id: "c_vocab", category: "2skills", bannerClass: "b-green",
+      miniTag: "EZ Vocab TOEIC • Flashcard 3D",
+      bigTitle: "FLASHCARD", bigSub: "80 từ trọng điểm ETS",
+      title: "EZ Vocab TOEIC: Học & ghi nhớ từ vựng cốt lõi qua thẻ lật",
+      meta: "Phiên âm IPA • Nút nghe phát âm • Ví dụ thực tế trích từ đề",
+      badge: "80 THẺ", action: () => navigate("vocab")
+    },
+    {
+      id: "c_speak", category: "4skills", bannerClass: "b-rose",
+      miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
+      bigTitle: "SPEAKING", bigSub: "Đủ 11 câu (5 dạng đề)",
+      title: "Luyện thi TOEIC Speaking (Câu 1–11) kèm thu âm Micro",
+      meta: "Đánh dấu ngữ điệu • Tả tranh HD • Bảng thông tin & Quan điểm",
+      badge: "11 CÂU", action: () => navigate("speaking")
+    },
+    {
+      id: "c_write", category: "4skills", bannerClass: "b-amber",
+      miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
+      bigTitle: "WRITING", bigSub: "Đủ 8 câu (3 dạng đề)",
+      title: "Luyện thi TOEIC Writing (Câu 1–8) chấm từ khóa tự động",
+      meta: "5 tranh HD bắt buộc 2 từ • 2 Email phản hồi • Essay 300+ từ",
+      badge: "8 CÂU", action: () => navigate("writing")
+    }
+  ];
+
+  function getFavCourses() {
+    try { return JSON.parse(localStorage.getItem("toeic_fav_courses") || "{}"); } catch { return {}; }
+  }
+
+  function toggleFavCourse(courseId, ev) {
+    if (ev) ev.stopPropagation();
+    const favs = getFavCourses();
+    if (favs[courseId]) delete favs[courseId];
+    else favs[courseId] = true;
+    try { localStorage.setItem("toeic_fav_courses", JSON.stringify(favs)); } catch {}
+    renderHomeCourseCards();
+  }
+
+  function filterHomeCards(cat, btnEl) {
+    homeFilter = cat;
+    document.querySelectorAll(".ctab").forEach((b) => b.classList.toggle("active", b === btnEl));
+    renderHomeCourseCards();
+  }
+
+  function openHomeCourse(courseId) {
+    const c = HOME_COURSES.find((x) => x.id === courseId);
+    if (c) c.action();
+  }
+
+  function renderHomeCourseCards() {
+    const grid = document.getElementById("homeCourseGrid");
+    if (!grid) return;
+    const favs = getFavCourses();
+    const favNum = document.getElementById("favCountNum");
+    if (favNum) favNum.textContent = Object.keys(favs).length;
+
+    const list = HOME_COURSES.filter((c) => {
+      if (homeFilter === "all") return true;
+      if (homeFilter === "fav") return Boolean(favs[c.id]);
+      return c.category === homeFilter;
+    });
+
+    if (!list.length) {
+      grid.innerHTML = `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-muted);">Chưa có chuyên đề nào trong mục Yêu thích. Bấm biểu tượng ♡ trên thẻ để lưu lại!</div>`;
+      return;
+    }
+
+    grid.innerHTML = list.map((c) => {
+      const isFav = Boolean(favs[c.id]);
+      return `<div class="course-card" onclick="app.openHomeCourse('${c.id}')">
+        <div class="cc-banner ${c.bannerClass}">
+          <button class="cc-fav-btn" title="Thêm vào Yêu thích" onclick="app.toggleFavCourse('${c.id}', event)">${isFav ? "❤️" : "♡"}</button>
+          <div class="cc-mini-tag">${escapeHtml(c.miniTag)}</div>
+          <div class="cc-big-title">${escapeHtml(c.bigTitle)}</div>
+          <div class="cc-big-sub">${escapeHtml(c.bigSub)}</div>
+        </div>
+        <div class="cc-body">
+          <h3>${escapeHtml(c.title)}</h3>
+          <div class="cc-meta">${escapeHtml(c.meta)}</div>
+          <div class="cc-foot">
+            <span class="cc-badge-pill">${escapeHtml(c.badge)}</span>
+            <span style="color:var(--accent);">Vào học ngay →</span>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  // ===== KHO ĐỀ DẠNG TIMELINE DỌC ĐỎ ĐẬM (MẪU 3) =====
+  function calcPartScore(setKey, skill, partCode) {
+    const s = window.ETS_SETS[setKey];
+    if (!s || !s[skill] || !s[skill][partCode]) return { total: 0, done: 0, correct: 0 };
+    const p = s[skill][partCode];
+    let total = 0, done = 0, correct = 0;
+
+    if (skill === "listening" && (partCode === "P1" || partCode === "P2")) {
+      (p.items || []).forEach((it) => {
+        total++;
+        const k = `${setKey}_${it.id}`;
+        if (typeof state.answers[k] === "number") {
+          done++;
+          if (state.answers[k] === it.answer) correct++;
+        }
+      });
+    } else if (skill === "reading" && partCode === "P5") {
+      (p.items || []).forEach((it) => {
+        total++;
+        const k = `${setKey}_R5_${it.no}`;
+        if (typeof state.answers[k] === "number") {
+          done++;
+          if (state.answers[k] === it.answer) correct++;
+        }
+      });
+    } else {
+      (p.sets || []).forEach((st) => {
+        st.questions.forEach((q) => {
+          total++;
+          const k = `${setKey}_${st.id}_${q.no}`;
+          if (typeof state.answers[k] === "number") {
+            done++;
+            if (state.answers[k] === q.answer) correct++;
+          }
+        });
+      });
+    }
+    return { total, done, correct };
+  }
+
+  function formatTenPointScore(sc) {
+    if (!sc.done) return null;
+    const pts = (sc.correct / sc.total) * 10;
+    return Number.isInteger(pts) ? `${pts} Điểm` : `${pts.toFixed(2)} Điểm`;
+  }
+
+  function filterSyllabus(mode, btnEl) {
+    syllabusFilter = mode;
+    document.querySelectorAll("#syllabusFilterPills .sf-pill").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-sf") === mode);
+    });
+    renderSyllabus();
+  }
+
+  function openExamFromSyllabus(setId, skill, partOrTab) {
+    stopAudio();
+    if (skill === "listening") {
+      state.currentSetId = setId;
+      state.listenPart = partOrTab;
+      initSetDropdowns();
+      navigate("listening");
+    } else if (skill === "reading") {
+      state.currentSetId = setId;
+      state.readPart = partOrTab;
+      initSetDropdowns();
+      navigate("reading");
+    } else if (skill === "speaking") {
+      state.speakTabIdx = partOrTab;
+      navigate("speaking");
+    } else if (skill === "writing") {
+      state.writeTabIdx = partOrTab;
+      navigate("writing");
+    }
+  }
+
+  function renderSyllabus() {
+    const cont = document.getElementById("syllabusContainer");
+    if (!cont) return;
+    document.querySelectorAll("#syllabusFilterPills .sf-pill").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-sf") === syllabusFilter);
+    });
+
+    const sets = Object.values(window.ETS_SETS || {});
+    const groups = [
+      { id: "LISTEN", code: "P1", title: "PART 1: Mô tả tranh (Photographs)", sub: "Audio tự biên soạn • Ảnh gốc độ phân giải cao", skill: "listening" },
+      { id: "LISTEN", code: "P2", title: "PART 2: Hỏi – Đáp (Question–Response)", sub: "3 lựa chọn (A)(B)(C) • Ẩn chữ như phòng thi thật", skill: "listening" },
+      { id: "LISTEN", code: "P3", title: "PART 3: Hội thoại ngắn & Biểu đồ (Conversations)", sub: "Phân vai giọng Nam – Nữ • Có biểu đồ HD", skill: "listening" },
+      { id: "LISTEN", code: "P4", title: "PART 4: Độc thoại & Bản đồ (Talks)", sub: "Thông báo, bản tin • Kèm sơ đồ/lịch trình HD", skill: "listening" },
+      { id: "READ", code: "P5", title: "PART 5: Điền câu ngắn (Incomplete Sentences)", sub: "Tổng cộng 120 câu gốc ETS 2024 / 2023 / 2020", skill: "reading" },
+      { id: "READ", code: "P6", title: "PART 6: Điền đoạn văn (Text Completion)", sub: "Email, thông báo & điền cả câu theo ngữ cảnh", skill: "reading" },
+      { id: "READ", code: "P7", title: "PART 7: Đọc hiểu (Single • Double • Triple Passage)", sub: "Dịch song ngữ & dẫn chứng giải thích chi tiết", skill: "reading" }
+    ];
+
+    const q = syllabusSearch.trim().toLowerCase();
+    const htmlParts = [];
+
+    groups.forEach((g) => {
+      if (syllabusFilter !== "ALL" && syllabusFilter !== g.id) return;
+      const rows = sets.map((s, idx) => {
+        const sc = calcPartScore(s.id, g.skill, g.code);
+        if (!sc.total) return "";
+        const title = `Thi Online: ${s.name.split("(")[0].trim()} — ${g.code}`;
+        if (q && !title.toLowerCase().includes(q) && !g.title.toLowerCase().includes(q)) return "";
+        const scoreStr = formatTenPointScore(sc);
+        const tag = s.badge.replace(/\s+/g, "").slice(0, 7).toUpperCase();
+        const numStr = String(idx + 1).padStart(2, "0");
+        return `<div class="syl-row" onclick="app.openExamFromSyllabus('${s.id}', '${g.skill}', '${g.code}')">
+          <div class="syl-node">
+            <div class="syl-circle">${numStr}</div>
+            <span class="syl-tag">${escapeHtml(tag)}</span>
+          </div>
+          <div class="syl-main">
+            <div class="syl-item-title">${escapeHtml(title)}</div>
+            <div class="syl-item-meta">${sc.total} Câu hỏi • Đã làm ${sc.done}/${sc.total}${g.skill === "listening" ? " • Có nút nghe Audio" : " • Giải thích chi tiết"}</div>
+          </div>
+          <div class="syl-score ${scoreStr ? "" : "todo"}">${scoreStr || "Làm bài →"}</div>
+        </div>`;
+      }).filter(Boolean);
+
+      if (rows.length) {
+        htmlParts.push(`<div class="syl-section">
+          <div class="syl-header">
+            <div>
+              <div class="syl-h-title">${escapeHtml(g.title)}</div>
+              <div class="syl-h-sub">${rows.length} Bộ đề thi Online • ${escapeHtml(g.sub)}</div>
+            </div>
+            <span class="pill-gray">${rows.length} đề</span>
+          </div>
+          <div class="syl-list">${rows.join("")}</div>
+        </div>`);
+      }
+    });
+
+    if (syllabusFilter === "ALL" || syllabusFilter === "SW") {
+      const spkRows = (window.SW_DATA?.speaking || []).map((g, i) => {
+        if (q && !g.tabLabel.toLowerCase().includes(q) && !"speaking".includes(q)) return "";
+        return `<div class="syl-row" onclick="app.openExamFromSyllabus('', 'speaking', ${i})">
+          <div class="syl-node"><div class="syl-circle">${String(i + 1).padStart(2, "0")}</div><span class="syl-tag">SPEAK</span></div>
+          <div class="syl-main">
+            <div class="syl-item-title">Speaking — ${escapeHtml(g.tabLabel)}</div>
+            <div class="syl-item-meta">${g.items.length} câu thực hành • Đồng hồ đếm ngược • Thu âm Micro & Bài mẫu</div>
+          </div>
+          <div class="syl-score todo">Luyện nói →</div>
+        </div>`;
+      }).filter(Boolean);
+
+      const wrtRows = (window.SW_DATA?.writing || []).map((g, i) => {
+        if (q && !g.tabLabel.toLowerCase().includes(q) && !"writing".includes(q)) return "";
+        const cnt = g.items ? g.items.length : 1;
+        return `<div class="syl-row" onclick="app.openExamFromSyllabus('', 'writing', ${i})">
+          <div class="syl-node"><div class="syl-circle">${String(i + 1).padStart(2, "0")}</div><span class="syl-tag">WRITE</span></div>
+          <div class="syl-main">
+            <div class="syl-item-title">Writing — ${escapeHtml(g.tabLabel)}</div>
+            <div class="syl-item-meta">${cnt} câu • ${g.totalMinutes} phút • Chấm từ khóa & Bài mẫu Band 190+</div>
+          </div>
+          <div class="syl-score todo">Luyện viết →</div>
+        </div>`;
+      }).filter(Boolean);
+
+      if (spkRows.length) {
+        htmlParts.push(`<div class="syl-section">
+          <div class="syl-header"><div><div class="syl-h-title">🎙️ TOEIC SPEAKING (Đủ 11 câu chuẩn IIG)</div><div class="syl-h-sub">5 Phần thi • Thang điểm 0 – 200</div></div><span class="pill-gray">5 phần</span></div>
+          <div class="syl-list">${spkRows.join("")}</div>
+        </div>`);
+      }
+      if (wrtRows.length) {
+        htmlParts.push(`<div class="syl-section">
+          <div class="syl-header"><div><div class="syl-h-title">✍️ TOEIC WRITING (Đủ 8 câu chuẩn IIG)</div><div class="syl-h-sub">3 Phần thi • Thang điểm 0 – 200</div></div><span class="pill-gray">3 phần</span></div>
+          <div class="syl-list">${wrtRows.join("")}</div>
+        </div>`);
+      }
+    }
+
+    cont.innerHTML = htmlParts.length ? htmlParts.join("") : `<div class="card" style="text-align:center; color:var(--text-muted);">Không tìm thấy đề phù hợp với từ khóa "${escapeHtml(syllabusSearch)}".</div>`;
+  }
+
+  function onGlobalSearch(val) {
+    syllabusSearch = String(val || "");
+    if (syllabusSearch.trim().length > 0 && state.currentView !== "syllabus") {
+      navigate("syllabus");
+    } else if (state.currentView === "syllabus") {
+      renderSyllabus();
+    }
+  }
   window.app = {
     state,
     navigate,
@@ -1409,7 +1713,13 @@
     setAuthTab,
     submitAuthForm,
     logoutAccount,
-    syncToCloud
+    syncToCloud,
+    filterHomeCards,
+    openHomeCourse,
+    toggleFavCourse,
+    filterSyllabus,
+    openExamFromSyllabus,
+    onGlobalSearch
   };
 
   if (document.readyState === "loading") {
