@@ -59,7 +59,7 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${customKey}`
         },
-        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 700 })
+        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 2500 })
       });
       if (r.ok) {
         const d = await r.json();
@@ -85,7 +85,7 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${gatewayKey}`
         },
-        body: JSON.stringify({ model: gatewayModel, messages, temperature: 0.4, max_tokens: 700 })
+        body: JSON.stringify({ model: gatewayModel, messages, temperature: 0.4, max_tokens: 2500 })
       });
       if (r.ok) {
         const d = await r.json();
@@ -109,7 +109,7 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
         },
-        body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.4, max_tokens: 700 })
+        body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.4, max_tokens: 2500 })
       });
       if (r.ok) {
         const d = await r.json();
