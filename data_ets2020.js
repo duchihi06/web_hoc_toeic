@@ -379,4 +379,4 @@ TESTS.reading = {
     ]
   }
 };
-window.ETS_SETS.ets2020_t1 = { id: 'ets2020_t1', name: 'Đề 18: ETS 2020 – Test 1 (Đầy đủ P1–P7)', badge: 'ETS 2020', listening: TESTS.listening, reading: TESTS.reading };
+window.ETS_SETS.ets2020_t1 = { id: 'ets2020_t1', name: 'Đề 23: ETS 2020 – Test 1 (Đầy đủ P1–P7)', badge: 'ETS 2020', listening: TESTS.listening, reading: TESTS.reading };
