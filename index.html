@@ -29,20 +29,8 @@
         <button class="sb-item" data-view="syllabus" onclick="app.navigate('syllabus')">
           <span class="sb-ico">📚</span><span>Kho đề ETS (4 bộ đề)</span>
         </button>
-        <button class="sb-item" data-view="listening" onclick="app.navigate('listening')">
-          <span class="sb-ico">🎧</span><span>Luyện Nghe (P1–P4)</span>
-        </button>
-        <button class="sb-item" data-view="reading" onclick="app.navigate('reading')">
-          <span class="sb-ico">📖</span><span>Luyện Đọc (P5–P7)</span>
-        </button>
-        <button class="sb-item" data-view="speaking" onclick="app.navigate('speaking')">
-          <span class="sb-ico">🎙️</span><span>Speaking (11 câu)</span>
-        </button>
-        <button class="sb-item" data-view="writing" onclick="app.navigate('writing')">
-          <span class="sb-ico">✍️</span><span>Writing (8 câu)</span>
-        </button>
-        <button class="sb-item" data-view="vocab" onclick="app.navigate('vocab')">
-          <span class="sb-ico">🃏</span><span>EZ Vocab Flashcard</span>
+        <button class="sb-item" data-view="ai" onclick="app.navigate('ai')">
+          <span class="sb-ico">🤖</span><span>Trợ lý AI giải đáp</span>
         </button>
       </nav>
 
@@ -341,6 +329,31 @@
             <div id="vocabQuickGrid" class="vocab-quick-grid"></div>
           </div>
         </section>
+        <!-- 8. TRỢ LÝ AI GIẢI ĐÁP BÀI LÀM -->
+        <section id="view-ai" class="view">
+          <div class="page-header">
+            <div>
+              <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
+              <h2>🤖 Trợ lý AI TOEIC cùng mduc — Hỏi đáp về bài làm</h2>
+              <p class="subtext">Hỏi ngay mẹo làm bài, giải thích ngữ pháp Part 5, bẫy Listening Part 1–4 hoặc dàn ý Speaking/Writing.</p>
+            </div>
+          </div>
+
+          <div class="ai-page-card">
+            <div class="ai-quick-chips">
+              <button class="ai-chip" onclick="app.askAiQuick('Mẹo làm Listening Part 1 tránh bẫy?')">Mẹo Listening Part 1</button>
+              <button class="ai-chip" onclick="app.askAiQuick('Cách nhận diện bẫy Part 2 Hỏi Đáp?')">Bẫy Part 2 Hỏi–Đáp</button>
+              <button class="ai-chip" onclick="app.askAiQuick('Công thức xử lý nhanh Part 5 từ loại & liên từ?')">Công thức Part 5</button>
+              <button class="ai-chip" onclick="app.askAiQuick('Khung dàn ý Writing Câu 8 đạt điểm tối đa?')">Dàn ý Writing Câu 8</button>
+              <button class="ai-chip" onclick="app.askAiQuick('Bí quyết đạt 160–200 TOEIC Speaking?')">Bí quyết Speaking</button>
+            </div>
+            <div class="ai-messages-box" id="aiPageMessages"></div>
+            <div class="ai-input-row">
+              <input type="text" id="aiPageInput" placeholder="Nhập câu hỏi về bài làm TOEIC của bạn..." onkeydown="if(event.key==='Enter') app.sendAiChat('page')" />
+              <button class="btn-accent" onclick="app.sendAiChat('page')">Gửi câu hỏi ➤</button>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -396,6 +409,31 @@
           <button class="btn-warn-soft" style="flex:1;" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- NÚT NỔI & CỬA SỔ CHAT TRỢ LÝ AI (DÙNG ĐƯỢC Ở MỌI TRANG BÀI TẬP) -->
+  <button class="ai-fab" id="aiFabBtn" onclick="app.toggleAiDrawer()" title="Hỏi Trợ lý AI về câu đang làm">
+    🤖 <span>Hỏi AI</span>
+  </button>
+
+  <div class="ai-drawer hidden" id="aiDrawer">
+    <div class="ai-drawer-head">
+      <div>
+        <strong>🤖 Trợ lý AI TOEIC</strong>
+        <div style="font-size:11.5px; opacity:0.9;">Hỏi đáp nhanh ngay khi đang làm bài</div>
+      </div>
+      <button class="ai-drawer-close" onclick="app.toggleAiDrawer()">✕</button>
+    </div>
+    <div class="ai-drawer-chips">
+      <button class="ai-chip-sm" onclick="app.askAiQuick('Giải thích mẹo phần mình đang làm?', true)">Mẹo phần đang làm</button>
+      <button class="ai-chip-sm" onclick="app.askAiQuick('Công thức xử lý nhanh Part 5?', true)">Công thức P5</button>
+      <button class="ai-chip-sm" onclick="app.askAiQuick('Dàn ý Writing Câu 8?', true)">Dàn ý Writing</button>
+    </div>
+    <div class="ai-drawer-body" id="aiDrawerMessages"></div>
+    <div class="ai-drawer-foot">
+      <input type="text" id="aiDrawerInput" placeholder="Hỏi AI về câu này..." onkeydown="if(event.key==='Enter') app.sendAiChat('drawer')" />
+      <button class="btn-accent btn-sm" onclick="app.sendAiChat('drawer')">Gửi</button>
     </div>
   </div>
 

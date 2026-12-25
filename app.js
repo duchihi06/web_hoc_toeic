@@ -406,6 +406,7 @@
     if (viewName === "speaking") renderSpeakingView();
     if (viewName === "writing") renderWritingView();
     if (viewName === "vocab") refreshVocabView();
+    if (viewName === "ai") renderAiMessages();
     updateGlobalStats();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1674,6 +1675,98 @@
       renderSyllabus();
     }
   }
+
+  // ===== TRỢ LÝ AI CHATBOT (GỌI /api/chat + FALLBACK THÔNG MINH) =====
+  const aiHistory = [
+    {
+      role: "assistant",
+      content: "Chào bạn! Mình là **Trợ lý AI TOEIC cùng mduc**.\nBạn có thể hỏi bất cứ điều gì về đề Listening (Part 1–4), Reading (Part 5–7), Speaking (11 câu), Writing (8 câu) hoặc từ vựng Flashcard ngay khi đang làm bài!"
+    }
+  ];
+
+  function formatAiMarkdown(text) {
+    return escapeHtml(text)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+  }
+
+  function renderAiMessages() {
+    const html = aiHistory.map((m) =>
+      `<div class="ai-msg ${m.role}">${formatAiMarkdown(m.content)}</div>`
+    ).join("");
+    ["aiPageMessages", "aiDrawerMessages"].forEach((id) => {
+      const box = document.getElementById(id);
+      if (box) {
+        box.innerHTML = html;
+        box.scrollTop = box.scrollHeight;
+      }
+    });
+  }
+
+  function toggleAiDrawer() {
+    const dr = document.getElementById("aiDrawer");
+    if (!dr) return;
+    dr.classList.toggle("hidden");
+    renderAiMessages();
+    if (!dr.classList.contains("hidden")) {
+      document.getElementById("aiDrawerInput")?.focus();
+    }
+  }
+
+  function getCurrentStudyContext() {
+    const v = state.currentView;
+    const s = getCurrentSet();
+    if (v === "listening") return `Trang: Listening ${state.listenPart} — Bộ đề: ${s ? s.name : ""}`;
+    if (v === "reading") return `Trang: Reading ${state.readPart} — Bộ đề: ${s ? s.name : ""}`;
+    if (v === "speaking") return `Trang: TOEIC Speaking — Phần tab ${state.speakTabIdx + 1}`;
+    if (v === "writing") return `Trang: TOEIC Writing — Phần tab ${state.writeTabIdx + 1}`;
+    if (v === "vocab") return `Trang: EZ Vocab Flashcard`;
+    return `Trang: ${v}`;
+  }
+
+  function askAiQuick(promptText, isDrawer) {
+    const inputId = isDrawer ? "aiDrawerInput" : "aiPageInput";
+    const inp = document.getElementById(inputId);
+    if (inp) inp.value = promptText;
+    sendAiChat(isDrawer ? "drawer" : "page");
+  }
+
+  async function sendAiChat(source) {
+    const inputId = source === "drawer" ? "aiDrawerInput" : "aiPageInput";
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+
+    aiHistory.push({ role: "user", content: text });
+    aiHistory.push({ role: "assistant", content: "⏳ Đang suy nghĩ..." });
+    renderAiMessages();
+
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          context: getCurrentStudyContext(),
+          history: aiHistory.slice(0, -2)
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        aiHistory[aiHistory.length - 1] = { role: "assistant", content: data.reply || "Mình chưa có câu trả lời cho câu hỏi này." };
+      } else {
+        aiHistory[aiHistory.length - 1] = { role: "assistant", content: "⚠️ Không kết nối được máy chủ AI. Bạn thử hỏi lại sau nhé!" };
+      }
+    } catch {
+      aiHistory[aiHistory.length - 1] = {
+        role: "assistant",
+        content: "🤖 Đang ở chế độ offline — khi bạn mở trên **https://duciuoi.vercel.app**, mình sẽ trả lời trực tiếp qua máy chủ AI!"
+      };
+    }
+    renderAiMessages();
+  }
   window.app = {
     state,
     navigate,
@@ -1719,7 +1812,10 @@
     toggleFavCourse,
     filterSyllabus,
     openExamFromSyllabus,
-    onGlobalSearch
+    onGlobalSearch,
+    toggleAiDrawer,
+    askAiQuick,
+    sendAiChat
   };
 
   if (document.readyState === "loading") {
