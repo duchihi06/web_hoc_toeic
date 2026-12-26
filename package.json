@@ -7,6 +7,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.2"
+    "@neondatabase/serverless": "^1.0.2",
+    "@vercel/functions": "^4.0.8",
+    "ws": "^8.23.4"
   }
 }

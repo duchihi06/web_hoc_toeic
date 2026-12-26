@@ -267,12 +267,142 @@
       .replace(/"/g, "&quot;");
   }
 
-  // ===== QUẢN LÝ GIỌNG ĐỌC TEXT-TO-SPEECH TIẾNG ANH =====
+  // ===== HỆ THỐNG ÂM THANH CLOUD MP3 ĐA THIẾT BỊ (CHẠY TRÊN 100% MÁY & ĐIỆN THOẠI) =====
+  const SILENT_WAV_URI = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+  const audioBlobCache = new Map();
+  let cloudAudioEl = null;
+  let audioUnlocked = false;
+  let activeTimings = [];
+  let activeTagLabels = {};
+  let currentHighlightTag = "";
+  let activeOnFinish = null;
+
+  function getTtsEndpoint() {
+    const h = window.location.hostname || "";
+    const p = window.location.protocol || "";
+    if (p === "file:" || h === "localhost" || h === "127.0.0.1") {
+      return "https://duciuoi.vercel.app/api/tts";
+    }
+    return "/api/tts";
+  }
+
+  function formatSec(sec) {
+    if (!Number.isFinite(sec) || sec < 0) sec = 0;
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function ensureCloudAudio() {
+    if (cloudAudioEl) return cloudAudioEl;
+    cloudAudioEl = document.getElementById("toeicCloudAudio") || new Audio();
+    cloudAudioEl.preload = "auto";
+    cloudAudioEl.setAttribute("playsinline", "");
+
+    cloudAudioEl.addEventListener("timeupdate", () => {
+      if (!activeAudioBtnId) return;
+      const cur = cloudAudioEl.currentTime || 0;
+      const dur = cloudAudioEl.duration || 0;
+      const rangeEl = document.getElementById("audioSeekRange");
+      const timeEl = document.getElementById("audioTimeText");
+      if (rangeEl && dur > 0) {
+        rangeEl.disabled = false;
+        rangeEl.value = String(Math.min(1000, Math.round((cur / dur) * 1000)));
+      }
+      if (timeEl) {
+        timeEl.textContent = formatSec(cur) + " / " + formatSec(dur);
+      }
+      syncHighlightToTime(cur * 1000);
+    });
+
+    cloudAudioEl.addEventListener("play", () => {
+      const pauseBtn = document.getElementById("btnAudioPauseResume");
+      if (pauseBtn) {
+        pauseBtn.disabled = false;
+        pauseBtn.innerHTML = "⏸ Tạm dừng";
+      }
+      if (activeAudioBtnId) updateAudioButtonUI(activeAudioBtnId, "playing");
+    });
+
+    cloudAudioEl.addEventListener("pause", () => {
+      if (!activeAudioBtnId || cloudAudioEl.ended) return;
+      const pauseBtn = document.getElementById("btnAudioPauseResume");
+      if (pauseBtn) pauseBtn.innerHTML = "▶ Tiếp tục";
+      updateAudioButtonUI(activeAudioBtnId, "paused");
+    });
+
+    cloudAudioEl.addEventListener("ended", () => {
+      const finishCb = activeOnFinish;
+      activeOnFinish = null;
+      clearSpeakingHighlight();
+      if (finishCb) {
+        finishCb();
+        return;
+      }
+      if (activeAudioBtnId) {
+        updateAudioButtonUI(activeAudioBtnId, false);
+        activeAudioBtnId = null;
+      }
+      const pauseBtn = document.getElementById("btnAudioPauseResume");
+      if (pauseBtn) {
+        pauseBtn.disabled = true;
+        pauseBtn.innerHTML = "▶ Phát / Tạm dừng";
+      }
+      setAudioBanner("✅ Đã phát xong đoạn nghe. Bạn hãy chọn đáp án hoặc bấm <strong>🔁 Nghe lại từ đầu</strong>.");
+    });
+
+    return cloudAudioEl;
+  }
+
+  function unlockAudioOnGesture() {
+    const el = ensureCloudAudio();
+    if (audioUnlocked) return;
+    try {
+      el.src = SILENT_WAV_URI;
+      const p = el.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          el.pause();
+          audioUnlocked = true;
+        }).catch(() => {});
+      } else {
+        audioUnlocked = true;
+      }
+    } catch (e) {}
+  }
+
+  function clearSpeakingHighlight() {
+    currentHighlightTag = "";
+    document.querySelectorAll(".speaking-now").forEach((el) => el.classList.remove("speaking-now"));
+  }
+
+  function syncHighlightToTime(curMs) {
+    if (!activeTimings || !activeTimings.length) return;
+    let foundTag = "";
+    for (let i = 0; i < activeTimings.length; i++) {
+      const [sMs, eMs, tag] = activeTimings[i];
+      const nextStart = i + 1 < activeTimings.length ? activeTimings[i + 1][0] : eMs + 400;
+      if (curMs >= sMs && curMs < nextStart) {
+        foundTag = tag || "";
+        break;
+      }
+    }
+    if (foundTag && foundTag !== currentHighlightTag) {
+      currentHighlightTag = foundTag;
+      document.querySelectorAll(".speaking-now").forEach((el) => el.classList.remove("speaking-now"));
+      document.querySelectorAll(`[data-audio-tag="${foundTag}"]`).forEach((el) => {
+        el.classList.add("speaking-now");
+      });
+      if (activeTagLabels[foundTag]) {
+        setAudioBanner("🔊 " + activeTagLabels[foundTag]);
+      }
+    }
+  }
+
   function refreshVoices() {
     if (!("speechSynthesis" in window)) return;
     cachedVoices = window.speechSynthesis.getVoices() || [];
   }
-
   if ("speechSynthesis" in window) {
     refreshVoices();
     window.speechSynthesis.onvoiceschanged = refreshVoices;
@@ -282,16 +412,10 @@
     if (!cachedVoices.length) refreshVoices();
     const enVoices = cachedVoices.filter((v) => /^en(-|_)/i.test(v.lang));
     if (!enVoices.length) return null;
-
     const femaleRx = /zira|jenny|aria|samantha|victoria|karen|susan|hazel|female|google us english/i;
     const maleRx = /david|mark|guy|ryan|daniel|george|james|alex|male|uk english male/i;
-
-    if (role === "W") {
-      return enVoices.find((v) => femaleRx.test(v.name)) || enVoices[0];
-    }
-    if (role === "M") {
-      return enVoices.find((v) => maleRx.test(v.name)) || enVoices[enVoices.length > 1 ? 1 : 0];
-    }
+    if (role && role.startsWith("W")) return enVoices.find((v) => femaleRx.test(v.name)) || enVoices[0];
+    if (role && role.startsWith("M")) return enVoices.find((v) => maleRx.test(v.name)) || enVoices[enVoices.length > 1 ? 1 : 0];
     return enVoices.find((v) => /natural|online|google|david|zira/i.test(v.name)) || enVoices[0];
   }
 
@@ -300,17 +424,40 @@
     return sel ? parseFloat(sel.value) || 1.0 : 1.0;
   }
 
+  function changeAudioSpeed(val) {
+    const rate = parseFloat(val) || 1.0;
+    if (cloudAudioEl) cloudAudioEl.playbackRate = rate;
+  }
+
+  function togglePauseAudio() {
+    if (!cloudAudioEl || !activeAudioBtnId) return;
+    if (cloudAudioEl.paused) {
+      cloudAudioEl.playbackRate = getAudioSpeed();
+      cloudAudioEl.play().catch(() => {});
+    } else {
+      cloudAudioEl.pause();
+    }
+  }
+
+  function seekAudio(val) {
+    if (!cloudAudioEl || !cloudAudioEl.duration) return;
+    const pct = Math.max(0, Math.min(1000, Number(val) || 0)) / 1000;
+    cloudAudioEl.currentTime = pct * cloudAudioEl.duration;
+  }
+
   function setAudioBanner(html) {
     const el = document.getElementById("audioLiveStatus");
     if (el) el.innerHTML = html;
   }
 
-  function updateAudioButtonUI(btnId, isPlaying) {
+  function updateAudioButtonUI(btnId, mode) {
     document.querySelectorAll(".btn-audio-main[data-abtn]").forEach((btn) => {
       const orig = btn.getAttribute("data-orig-label") || "▶ Bấm để nghe";
-      if (btn.getAttribute("data-abtn") === btnId && isPlaying) {
+      if (btn.getAttribute("data-abtn") === btnId && mode) {
         btn.classList.add("playing");
-        btn.innerHTML = "⏹ Đang phát... (Bấm để dừng)";
+        if (mode === "loading") btn.innerHTML = "⏳ Đang tải Audio chuẩn ETS...";
+        else if (mode === "paused") btn.innerHTML = "▶ Đang tạm dừng (Bấm để nghe tiếp)";
+        else btn.innerHTML = "⏸ Đang phát... (Bấm để tạm dừng)";
       } else {
         btn.classList.remove("playing");
         btn.innerHTML = orig;
@@ -320,58 +467,124 @@
 
   function stopAudio() {
     audioQueueToken++;
+    activeOnFinish = null;
+    activeTimings = [];
+    activeTagLabels = {};
+    clearSpeakingHighlight();
+    if (cloudAudioEl) {
+      try {
+        cloudAudioEl.pause();
+        cloudAudioEl.currentTime = 0;
+      } catch (e) {}
+    }
     if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+      try { window.speechSynthesis.cancel(); } catch (e) {}
     }
     if (activeAudioBtnId) {
       updateAudioButtonUI(activeAudioBtnId, false);
       activeAudioBtnId = null;
     }
-    setAudioBanner('🔈 Đã sẵn sàng. Bấm nút <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ để phát Audio.');
+    const pauseBtn = document.getElementById("btnAudioPauseResume");
+    if (pauseBtn) {
+      pauseBtn.disabled = true;
+      pauseBtn.innerHTML = "▶ Phát / Tạm dừng";
+    }
+    const rangeEl = document.getElementById("audioSeekRange");
+    if (rangeEl) {
+      rangeEl.value = "0";
+      rangeEl.disabled = true;
+    }
+    const timeEl = document.getElementById("audioTimeText");
+    if (timeEl) timeEl.textContent = "00:00 / 00:00";
+    setAudioBanner('🔈 Đã sẵn sàng phát Cloud MP3 (tự động đọc rõ <strong>A, B, C, D</strong> trước mỗi đáp án). Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ!');
   }
 
-  function playSegments(btnId, segments, forceRestart) {
+  function encodeBase64UrlUtf8(obj) {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function fetchCloudMp3Bundle(segments) {
+    const slim = segments.map((s) => ({
+      t: s.text,
+      r: s.role || "N",
+      p: typeof s.pauseMs === "number" ? s.pauseMs : 350,
+      g: s.tag || ""
+    }));
+    const cacheKey = JSON.stringify(slim);
+    if (audioBlobCache.has(cacheKey)) {
+      return audioBlobCache.get(cacheKey);
+    }
+
+    const endpoint = getTtsEndpoint();
+    const b64 = encodeBase64UrlUtf8(slim);
+    let resp;
+    if (b64.length <= 1550) {
+      resp = await fetch(endpoint + "?batch=" + b64);
+    } else {
+      resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ segments: slim })
+      });
+    }
+    if (!resp.ok) throw new Error("TTS HTTP " + resp.status);
+
+    let timings = [];
+    try {
+      const th = resp.headers.get("X-Segment-Timings");
+      if (th) timings = JSON.parse(th);
+    } catch (e) {}
+
+    const blob = await resp.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const entry = { blobUrl, timings };
+    if (audioBlobCache.size >= 60) {
+      const firstKey = audioBlobCache.keys().next().value;
+      const old = audioBlobCache.get(firstKey);
+      if (old && old.blobUrl) URL.revokeObjectURL(old.blobUrl);
+      audioBlobCache.delete(firstKey);
+    }
+    audioBlobCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  function playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish) {
     if (!("speechSynthesis" in window)) {
-      showToast("Trình duyệt không hỗ trợ đọc giọng nói (Web Speech API).");
+      updateAudioButtonUI(btnId, false);
+      activeAudioBtnId = null;
+      setAudioBanner("⚠️ Không thể kết nối máy chủ Audio. Vui lòng kiểm tra kết nối mạng Internet.");
       return;
     }
-    if (!forceRestart && activeAudioBtnId === btnId) {
-      stopAudio();
-      return;
-    }
-
-    stopAudio();
-    const myToken = ++audioQueueToken;
-    activeAudioBtnId = btnId;
-    updateAudioButtonUI(btnId, true);
-
     const rate = getAudioSpeed();
     let idx = 0;
-
     function nextSeg() {
       if (myToken !== audioQueueToken) return;
       if (idx >= segments.length) {
+        clearSpeakingHighlight();
+        if (onFinish) { onFinish(); return; }
         updateAudioButtonUI(btnId, false);
         activeAudioBtnId = null;
-        setAudioBanner("✅ Đã phát xong đoạn nghe. Bạn có thể chọn đáp án hoặc bấm <strong>🔁 Nghe lại</strong>.");
+        setAudioBanner("✅ Đã phát xong đoạn nghe.");
         return;
       }
-
       const seg = segments[idx++];
-      setAudioBanner(`🔊 Đang phát: <strong>${seg.label || "Audio tiếng Anh"}</strong>`);
-
+      if (seg.tag) {
+        document.querySelectorAll(".speaking-now").forEach((el) => el.classList.remove("speaking-now"));
+        document.querySelectorAll(`[data-audio-tag="${seg.tag}"]`).forEach((el) => el.classList.add("speaking-now"));
+      }
+      setAudioBanner("🔊 " + (seg.label || "Đang phát Audio tiếng Anh"));
       const u = new SpeechSynthesisUtterance(seg.text);
       u.lang = "en-US";
-      const voice = pickEnglishVoice(seg.role || "N");
-      if (voice) u.voice = voice;
+      const v = pickEnglishVoice(seg.role || "N");
+      if (v) u.voice = v;
       u.rate = rate;
-      if (seg.role === "M") u.pitch = 0.88;
-      else if (seg.role === "W") u.pitch = 1.12;
-      else u.pitch = 1.0;
-
       u.onend = () => {
         if (myToken !== audioQueueToken) return;
-        setTimeout(nextSeg, seg.pauseMs || 420);
+        setTimeout(nextSeg, seg.pauseMs || 350);
       };
       u.onerror = () => {
         if (myToken !== audioQueueToken) return;
@@ -379,12 +592,53 @@
       };
       window.speechSynthesis.speak(u);
     }
-
     nextSeg();
   }
 
+  async function playSegments(btnId, segments, forceRestart, onFinish) {
+    if (!segments || !segments.length) return;
+    const el = ensureCloudAudio();
+
+    if (!forceRestart && activeAudioBtnId === btnId) {
+      togglePauseAudio();
+      return;
+    }
+
+    unlockAudioOnGesture();
+    stopAudio();
+
+    const myToken = ++audioQueueToken;
+    activeAudioBtnId = btnId;
+    activeOnFinish = onFinish || null;
+
+    const labelsMap = {};
+    segments.forEach((s) => {
+      if (s.tag && s.label) labelsMap[s.tag] = s.label;
+    });
+    activeTagLabels = labelsMap;
+
+    updateAudioButtonUI(btnId, "loading");
+    setAudioBanner("⏳ Đang tải Audio Cloud MP3 chuẩn phòng thi ETS...");
+
+    try {
+      const bundle = await fetchCloudMp3Bundle(segments);
+      if (myToken !== audioQueueToken) return;
+      activeTimings = bundle.timings || [];
+      audioUnlocked = true;
+      el.src = bundle.blobUrl;
+      el.currentTime = 0;
+      el.playbackRate = getAudioSpeed();
+      const firstLabel = segments[0]?.label || "Đang phát Audio chuẩn ETS";
+      setAudioBanner("🔊 " + firstLabel);
+      await el.play();
+    } catch (err) {
+      if (myToken !== audioQueueToken) return;
+      playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish);
+    }
+  }
+
   function speakSingleText(text, role) {
-    playSegments("__single__", [{ text: text, role: role || "N", label: "Phát câu tiếng Anh" }], true);
+    playSegments("__single__", [{ text: text, role: role || "N", pauseMs: 0, label: "Đang phát câu tiếng Anh" }], true);
   }
 
   // ===== ĐIỀU HƯỚNG & THỐNG KÊ =====
@@ -479,15 +733,32 @@
     showToast("Đã đặt lại toàn bộ đáp án trắc nghiệm!");
   }
 
-  // ===== CHỌN BỘ ĐỀ ETS (ETS 2024 / ETS 2020) =====
+  // ===== CHỌN BỘ ĐỀ ETS (PHÂN TÁCH BỘ ĐỀ NGHE & ĐỦ 45 BỘ ĐỀ ĐỌC) =====
+  function getListeningSets() {
+    return Object.values(window.ETS_SETS || {}).filter((s) => s.listening && Object.keys(s.listening).length > 0);
+  }
+
   function initSetDropdowns() {
-    const sets = Object.values(window.ETS_SETS || {});
-    ["listenSetSelect", "readSetSelect"].forEach((selId) => {
-      const sel = document.getElementById(selId);
-      if (!sel) return;
-      sel.innerHTML = sets.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
-      sel.value = state.currentSetId;
-    });
+    const allSets = Object.values(window.ETS_SETS || {});
+    const listenSets = getListeningSets();
+
+    const listenSel = document.getElementById("listenSetSelect");
+    if (listenSel) {
+      listenSel.innerHTML = listenSets.map((s) => {
+        const parts = Object.keys(s.listening || {}).join(", ");
+        return `<option value="${s.id}">${escapeHtml(s.name)} [${parts}]</option>`;
+      }).join("");
+      const validListenId = listenSets.some((s) => s.id === state.currentSetId)
+        ? state.currentSetId
+        : (listenSets[0]?.id || state.currentSetId);
+      listenSel.value = validListenId;
+    }
+
+    const readSel = document.getElementById("readSetSelect");
+    if (readSel) {
+      readSel.innerHTML = allSets.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
+      readSel.value = state.currentSetId;
+    }
   }
 
   function switchEtsSet(setId) {
@@ -496,7 +767,9 @@
     state.currentSetId = setId;
     ["listenSetSelect", "readSetSelect"].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.value = setId;
+      if (el && Array.from(el.options).some((o) => o.value === setId)) {
+        el.value = setId;
+      }
     });
     saveState();
     if (state.currentView === "listening") loadListeningPart(state.listenPart);
@@ -508,13 +781,22 @@
     return window.ETS_SETS[state.currentSetId] || Object.values(window.ETS_SETS)[0];
   }
 
-  // ===== LIGHTBOX PHÓNG TO HÌNH ẢNH SẮC NÉT =====
-  function openLightbox(src, caption) {
+  function getCurrentListeningSet(partCode) {
+    const cur = getCurrentSet();
+    if (cur && cur.listening && Object.keys(cur.listening).length > 0) {
+      return cur;
+    }
+    const listenSets = getListeningSets();
+    const withPart = listenSets.find((s) => s.listening && s.listening[partCode]);
+    return withPart || listenSets[0] || cur;
+  }
+
+  function openLightbox(srcUrl, caption) {
     const box = document.getElementById("imageLightbox");
     const img = document.getElementById("lightboxImg");
     const cap = document.getElementById("lightboxCaption");
     if (!box || !img) return;
-    img.src = src;
+    img.src = srcUrl;
     if (cap) cap.textContent = caption || "";
     box.classList.remove("hidden");
   }
@@ -524,7 +806,6 @@
     if (box) box.classList.add("hidden");
   }
 
-  // ===== RENDER TRẮC NGHIỆM DÙNG CHUNG =====
   const LETTERS = ["A", "B", "C", "D"];
 
   function renderMcqOptions(uid, options, viOptions, correctIdx, explainHtml, hideUntilAnswered, extraViBox) {
@@ -535,21 +816,24 @@
 
     const rowsHtml = options.map((optText, idx) => {
       const letter = LETTERS[idx];
+      const optTag = `${uid}_opt_${idx}`;
+      const isSpeakingNow = currentHighlightTag === optTag ? " speaking-now" : "";
       let cls = "mcq-opt";
       if (isAnswered) {
         if (idx === correctIdx) cls += " correct";
         else if (idx === chosen) cls += " wrong";
       }
+      const speakingBadge = `<span class="speaking-pill">🔊 Đang đọc (${letter})</span>`;
       const labelHtml = shouldHideText
-        ? `<span><strong>(${letter})</strong> <i>Nghe Audio và bấm chọn đáp án (${letter})</i></span>`
-        : `<span><strong>(${letter})</strong> ${escapeHtml(optText)}</span>` +
+        ? `<span><strong>(${letter})</strong> <i>Nghe Audio đọc chữ (${letter}) rồi bấm chọn</i>${speakingBadge}</span>`
+        : `<span><strong>(${letter})</strong> ${escapeHtml(optText)}${speakingBadge}</span>` +
           (isAnswered && viOptions && viOptions[idx] ? `<span class="mcq-vi-sub">↳ ${escapeHtml(viOptions[idx])}</span>` : "");
 
       const miniAudioBtn = (!shouldHideText || isAnswered)
-        ? `<button class="btn-audio-mini" title="Nghe riêng phương án ${letter}" data-say="${escapeHtml(optText)}" onclick="app.speakDataAttr(this)">🔊</button>`
+        ? `<button class="btn-audio-mini" title="Nghe riêng phương án (${letter})" data-letter="${letter}" data-say="${escapeHtml(optText)}" onclick="app.speakDataAttr(this)">🔊 (${letter})</button>`
         : "";
 
-      return `<div class="mcq-row">
+      return `<div class="mcq-row${isSpeakingNow}" data-audio-tag="${optTag}">
         <button class="${cls}" ${isAnswered ? "disabled" : ""} onclick="app.selectMcq('${uid}', ${idx})">${labelHtml}</button>
         ${miniAudioBtn}
       </div>`;
@@ -586,10 +870,168 @@
   function speakDataAttr(btnEl) {
     const txt = btnEl.getAttribute("data-say");
     const role = btnEl.getAttribute("data-role") || "N";
-    if (txt) speakSingleText(txt, role);
+    const letter = btnEl.getAttribute("data-letter") || "";
+    if (!txt) return;
+    if (letter) {
+      playSegments("__single__", [
+        { text: letter + ".", role, pauseMs: 180, label: `Đang đọc phương án (${letter})` },
+        { text: txt, role, pauseMs: 0, label: `Đang đọc phương án (${letter})` }
+      ], true);
+    } else {
+      speakSingleText(txt, role);
+    }
   }
 
-  // ===== LISTENING (PART 1 – PART 4) =====
+  // ===== HƯỚNG DẪN & VÍ DỤ MẪU CHUẨN ĐỀ THI ETS CHO ĐỦ 4 PART =====
+  const ETS_PART_SAMPLES = {
+    P1: {
+      title: "Part 1: Photographs (Mô tả tranh) — Hướng dẫn & Ví dụ mẫu chuẩn ETS",
+      summaryVi: "Ở mỗi câu, bạn nhìn 1 bức ảnh và nghe 4 câu mô tả <strong>(A), (B), (C), (D)</strong> (không in sẵn chữ trên đề). Audio đọc rõ chữ cái <strong>A → câu A, B → câu B, C → câu C, D → câu D</strong>. Chọn câu mô tả đúng nhất bức ảnh.",
+      sampleHtml: `
+        <div class="ets-sample-grid">
+          <div>
+            <img class="ets-sample-photo" src="images/p1_ex.jpg" alt="ETS Part 1 Sample Photo" onclick="app.openLightbox('images/p1_ex.jpg', 'Ví dụ mẫu chuẩn ETS – Listening Part 1')" />
+            <div class="zoom-caption">🔍 Bấm vào ảnh mẫu để phóng to</div>
+          </div>
+          <div class="ets-sample-box">
+            <div style="font-weight:700; color:#9f1239; margin-bottom:6px;">🎧 Lời băng Ví dụ mẫu (Sample Audio Script):</div>
+            <div class="ets-sample-opt" data-audio-tag="sample_P1_A"><strong>(A)</strong> They're moving some furniture. <span class="mcq-vi-sub">— Họ đang di chuyển đồ nội thất.</span></div>
+            <div class="ets-sample-opt" data-audio-tag="sample_P1_B"><strong>(B)</strong> They're entering a meeting room. <span class="mcq-vi-sub">— Họ đang bước vào phòng họp.</span></div>
+            <div class="ets-sample-opt is-ans" data-audio-tag="sample_P1_C"><strong>(C)</strong> They're sitting at a table. ✅ <span class="mcq-vi-sub">— Họ đang ngồi tại bàn (Đáp án đúng).</span></div>
+            <div class="ets-sample-opt" data-audio-tag="sample_P1_D"><strong>(D)</strong> They're cleaning the carpet. <span class="mcq-vi-sub">— Họ đang vệ sinh thảm.</span></div>
+            <div style="margin-top:8px; font-size:13px; color:var(--text-muted);">💡 <em>Giải thích trong băng:</em> Câu <strong>(C) "They're sitting at a table."</strong> mô tả chính xác nhất hình ảnh nên chọn đáp án <strong>(C)</strong>.</div>
+          </div>
+        </div>`,
+      segments: [
+        { text: "Part 1. Directions. For each question in this part, you will hear four statements about a picture in your test book. When you hear the statements, you must select the one statement that best describes what you see in the picture. Look at the example item below.", role: "N", pauseMs: 700, tag: "sample_P1_intro", label: "Ví dụ mẫu Part 1 • Đang đọc Hướng dẫn (Directions)" },
+        { text: "A.", role: "W", pauseMs: 180, tag: "sample_P1_A", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (A)" },
+        { text: "They're moving some furniture.", role: "W", pauseMs: 900, tag: "sample_P1_A", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (A)" },
+        { text: "B.", role: "W", pauseMs: 180, tag: "sample_P1_B", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (B)" },
+        { text: "They're entering a meeting room.", role: "W", pauseMs: 900, tag: "sample_P1_B", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (B)" },
+        { text: "C.", role: "W", pauseMs: 180, tag: "sample_P1_C", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (C)" },
+        { text: "They're sitting at a table.", role: "W", pauseMs: 900, tag: "sample_P1_C", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (C)" },
+        { text: "D.", role: "W", pauseMs: 180, tag: "sample_P1_D", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (D)" },
+        { text: "They're cleaning the carpet.", role: "W", pauseMs: 850, tag: "sample_P1_D", label: "Ví dụ mẫu Part 1 • Đang đọc phương án (D)" },
+        { text: "Statement C, They're sitting at a table, is the best description of the picture, so you should select answer C.", role: "N", pauseMs: 0, tag: "sample_P1_C", label: "Ví dụ mẫu Part 1 • Giải thích đáp án (C)" }
+      ]
+    },
+    P2: {
+      title: "Part 2: Question–Response (Hỏi – Đáp) — Hướng dẫn & Ví dụ mẫu chuẩn ETS",
+      summaryVi: "Bạn sẽ nghe 1 câu hỏi hoặc câu nói và 3 câu hồi đáp <strong>(A), (B), (C)</strong> (chỉ đọc 1 lần, không in trên đề). Audio đọc rõ số câu → Câu hỏi → <strong>A → câu trả lời A, B → câu trả lời B, C → câu trả lời C</strong>.",
+      sampleHtml: `
+        <div class="ets-sample-box" style="margin-top:10px;">
+          <div style="font-weight:700; color:#9f1239; margin-bottom:6px;">🎧 Ví dụ mẫu chuẩn ETS (Sample Question):</div>
+          <div style="margin-bottom:8px;"><strong>You will hear:</strong> <em>"Where is the meeting room?"</em> <span class="mcq-vi-sub">(Phòng họp ở đâu?)</span></div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P2_A"><strong>(A)</strong> To meet the new director. <span class="mcq-vi-sub">— Để gặp giám đốc mới (Bẫy lặp âm meet/meeting).</span></div>
+          <div class="ets-sample-opt is-ans" data-audio-tag="sample_P2_B"><strong>(B)</strong> It's the first room on the right. ✅ <span class="mcq-vi-sub">— Là căn phòng đầu tiên bên tay phải (Đáp án đúng).</span></div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P2_C"><strong>(C)</strong> Yes, at two o'clock. <span class="mcq-vi-sub">— Vâng, lúc 2 giờ (Bẫy Yes/No cho câu hỏi Where).</span></div>
+        </div>`,
+      segments: [
+        { text: "Part 2. Directions. You will hear a question or statement and three responses spoken in English. They will not be printed in your test book and will be spoken only one time. Select the best response to the question or statement. For example, you will hear:", role: "N", pauseMs: 600, tag: "sample_P2_intro", label: "Ví dụ mẫu Part 2 • Đang đọc Hướng dẫn (Directions)" },
+        { text: "Where is the meeting room?", role: "M", pauseMs: 850, tag: "sample_P2_Q", label: "Ví dụ mẫu Part 2 • Đang đọc câu hỏi mẫu" },
+        { text: "You will also hear:", role: "N", pauseMs: 450, tag: "sample_P2_intro", label: "Ví dụ mẫu Part 2 • Chuẩn bị đọc 3 phương án" },
+        { text: "A.", role: "W", pauseMs: 180, tag: "sample_P2_A", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (A)" },
+        { text: "To meet the new director.", role: "W", pauseMs: 900, tag: "sample_P2_A", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (A)" },
+        { text: "B.", role: "W", pauseMs: 180, tag: "sample_P2_B", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (B)" },
+        { text: "It's the first room on the right.", role: "W", pauseMs: 900, tag: "sample_P2_B", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (B)" },
+        { text: "C.", role: "W", pauseMs: 180, tag: "sample_P2_C", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (C)" },
+        { text: "Yes, at two o'clock.", role: "W", pauseMs: 850, tag: "sample_P2_C", label: "Ví dụ mẫu Part 2 • Đang đọc phương án (C)" },
+        { text: "The best response to the question, Where is the meeting room, is choice B, It's the first room on the right. Therefore, B is the correct answer.", role: "N", pauseMs: 0, tag: "sample_P2_B", label: "Ví dụ mẫu Part 2 • Giải thích đáp án (B)" }
+      ]
+    },
+    P3: {
+      title: "Part 3: Conversations (Hội thoại ngắn) — Hướng dẫn & Ví dụ mẫu chuẩn ETS",
+      summaryVi: "Bạn sẽ nghe các đoạn hội thoại phân vai Nam & Nữ (2 hoặc 3 người), sau mỗi đoạn có <strong>3 câu hỏi</strong> in sẵn kèm 4 lựa chọn (A)(B)(C)(D). Nếu muốn băng đọc luôn cả nội dung A, B, C, D, hãy bật ô <strong>&quot;Đọc cả (A)(B)(C)(D) ở Part 3 &amp; 4&quot;</strong> trên thanh công cụ.",
+      sampleHtml: `
+        <div class="ets-sample-box" style="margin-top:10px;">
+          <div style="font-weight:700; color:#9f1239; margin-bottom:6px;">🎧 Hội thoại Ví dụ mẫu Part 3 (Sample Conversation):</div>
+          <div style="margin-bottom:4px;"><strong>Nữ (W):</strong> <em>"Excuse me, has the client contract been printed yet? Our meeting starts at two o'clock."</em></div>
+          <div style="margin-bottom:4px;"><strong>Nam (M):</strong> <em>"Yes, I just put three copies on the table in Conference Room B."</em></div>
+          <div style="margin-bottom:10px;"><strong>Nữ (W):</strong> <em>"Great, thanks! I'll head over there right now."</em></div>
+          <div style="font-weight:700; margin-bottom:4px;">Câu hỏi mẫu: Where will the speakers meet at two o'clock?</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P3_A"><strong>(A)</strong> At the airport</div>
+          <div class="ets-sample-opt is-ans" data-audio-tag="sample_P3_B"><strong>(B)</strong> In Conference Room B ✅</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P3_C"><strong>(C)</strong> At a print shop</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P3_D"><strong>(D)</strong> In the cafeteria</div>
+        </div>`,
+      segments: [
+        { text: "Part 3. Directions. You will hear some conversations between two or more people. You will be asked to answer three questions about what the speakers say in each conversation. Select the best response to each question and mark the letter A, B, C, or D. Listen to a sample conversation.", role: "N", pauseMs: 700, tag: "sample_P3_intro", label: "Ví dụ mẫu Part 3 • Đang đọc Hướng dẫn (Directions)" },
+        { text: "Excuse me, has the client contract been printed yet? Our meeting starts at two o'clock.", role: "W", pauseMs: 350, tag: "sample_P3_L1", label: "Ví dụ mẫu Part 3 • Lượt thoại Nữ (W)" },
+        { text: "Yes, I just put three copies on the table in Conference Room B.", role: "M2", pauseMs: 350, tag: "sample_P3_L2", label: "Ví dụ mẫu Part 3 • Lượt thoại Nam (M)" },
+        { text: "Great, thanks! I'll head over there right now.", role: "W", pauseMs: 850, tag: "sample_P3_L3", label: "Ví dụ mẫu Part 3 • Lượt thoại Nữ (W)" },
+        { text: "Sample question. Where will the speakers meet at two o'clock?", role: "N", pauseMs: 500, tag: "sample_P3_Q", label: "Ví dụ mẫu Part 3 • Câu hỏi mẫu" },
+        { text: "A.", role: "N", pauseMs: 180, tag: "sample_P3_A", label: "Ví dụ mẫu Part 3 • Phương án (A)" },
+        { text: "At the airport.", role: "N", pauseMs: 650, tag: "sample_P3_A", label: "Ví dụ mẫu Part 3 • Phương án (A)" },
+        { text: "B.", role: "N", pauseMs: 180, tag: "sample_P3_B", label: "Ví dụ mẫu Part 3 • Phương án (B)" },
+        { text: "In Conference Room B.", role: "N", pauseMs: 650, tag: "sample_P3_B", label: "Ví dụ mẫu Part 3 • Phương án (B)" },
+        { text: "C.", role: "N", pauseMs: 180, tag: "sample_P3_C", label: "Ví dụ mẫu Part 3 • Phương án (C)" },
+        { text: "At a print shop.", role: "N", pauseMs: 650, tag: "sample_P3_C", label: "Ví dụ mẫu Part 3 • Phương án (C)" },
+        { text: "D.", role: "N", pauseMs: 180, tag: "sample_P3_D", label: "Ví dụ mẫu Part 3 • Phương án (D)" },
+        { text: "In the cafeteria.", role: "N", pauseMs: 650, tag: "sample_P3_D", label: "Ví dụ mẫu Part 3 • Phương án (D)" },
+        { text: "The correct answer is B, In Conference Room B.", role: "N", pauseMs: 0, tag: "sample_P3_B", label: "Ví dụ mẫu Part 3 • Đáp án đúng là (B)" }
+      ]
+    },
+    P4: {
+      title: "Part 4: Talks (Bài nói ngắn / Thông báo) — Hướng dẫn & Ví dụ mẫu chuẩn ETS",
+      summaryVi: "Bạn sẽ nghe các bài nói ngắn từ 1 người (thông báo sân bay/cửa hàng, tin nhắn thoại, quảng cáo, bản tin, hướng dẫn tour...), mỗi bài đi kèm <strong>3 câu hỏi</strong> và một số bài có kèm bản đồ/lịch trình.",
+      sampleHtml: `
+        <div class="ets-sample-box" style="margin-top:10px;">
+          <div style="font-weight:700; color:#9f1239; margin-bottom:6px;">🎧 Bài độc thoại Ví dụ mẫu Part 4 (Sample Telephone Message):</div>
+          <div style="margin-bottom:10px;"><em>"Hello, Mr. Rivera. This is Lisa calling from Bright Smile Dental Clinic to confirm your checkup appointment this Thursday at nine thirty A.M. If you need to reschedule, please call our office at least twenty-four hours in advance."</em></div>
+          <div style="font-weight:700; margin-bottom:4px;">Câu hỏi mẫu: Why is the speaker calling?</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P4_A"><strong>(A)</strong> To order medical supplies</div>
+          <div class="ets-sample-opt is-ans" data-audio-tag="sample_P4_B"><strong>(B)</strong> To confirm an appointment ✅</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P4_C"><strong>(C)</strong> To apply for a position</div>
+          <div class="ets-sample-opt" data-audio-tag="sample_P4_D"><strong>(D)</strong> To request a refund</div>
+        </div>`,
+      segments: [
+        { text: "Part 4. Directions. You will hear some talks given by a single speaker. You will be asked to answer three questions about what the speaker says in each talk. Select the best response to each question and mark the letter A, B, C, or D. Listen to a sample telephone message.", role: "N", pauseMs: 700, tag: "sample_P4_intro", label: "Ví dụ mẫu Part 4 • Đang đọc Hướng dẫn (Directions)" },
+        { text: "Hello, Mr. Rivera. This is Lisa calling from Bright Smile Dental Clinic to confirm your checkup appointment this Thursday at nine thirty A.M. If you need to reschedule, please call our office at least twenty-four hours in advance.", role: "W3", pauseMs: 850, tag: "sample_P4_talk", label: "Ví dụ mẫu Part 4 • Đang phát tin nhắn thoại mẫu" },
+        { text: "Sample question. Why is the speaker calling?", role: "N", pauseMs: 500, tag: "sample_P4_Q", label: "Ví dụ mẫu Part 4 • Câu hỏi mẫu" },
+        { text: "A.", role: "N", pauseMs: 180, tag: "sample_P4_A", label: "Ví dụ mẫu Part 4 • Phương án (A)" },
+        { text: "To order medical supplies.", role: "N", pauseMs: 650, tag: "sample_P4_A", label: "Ví dụ mẫu Part 4 • Phương án (A)" },
+        { text: "B.", role: "N", pauseMs: 180, tag: "sample_P4_B", label: "Ví dụ mẫu Part 4 • Phương án (B)" },
+        { text: "To confirm an appointment.", role: "N", pauseMs: 650, tag: "sample_P4_B", label: "Ví dụ mẫu Part 4 • Phương án (B)" },
+        { text: "C.", role: "N", pauseMs: 180, tag: "sample_P4_C", label: "Ví dụ mẫu Part 4 • Phương án (C)" },
+        { text: "To apply for a position.", role: "N", pauseMs: 650, tag: "sample_P4_C", label: "Ví dụ mẫu Part 4 • Phương án (C)" },
+        { text: "D.", role: "N", pauseMs: 180, tag: "sample_P4_D", label: "Ví dụ mẫu Part 4 • Phương án (D)" },
+        { text: "To request a refund.", role: "N", pauseMs: 650, tag: "sample_P4_D", label: "Ví dụ mẫu Part 4 • Phương án (D)" },
+        { text: "The correct answer is B, To confirm an appointment.", role: "N", pauseMs: 0, tag: "sample_P4_B", label: "Ví dụ mẫu Part 4 • Đáp án đúng là (B)" }
+      ]
+    }
+  };
+
+  function playPartSample(partCode, forceRestart) {
+    const smp = ETS_PART_SAMPLES[partCode];
+    if (!smp) return;
+    const det = document.getElementById("etsSampleDetails_" + partCode);
+    if (det) det.open = true;
+    playSegments("abtn_sample_" + partCode, smp.segments, forceRestart);
+  }
+
+  function renderPartSampleBanner(partCode, pData, hasItems) {
+    const smp = ETS_PART_SAMPLES[partCode];
+    if (!smp) return "";
+    const abtn = "abtn_sample_" + partCode;
+    const sampleBtnLabel = `🔊 Nghe Hướng dẫn & Ví dụ mẫu ${partCode}`;
+    return `<div class="ets-sample-card">
+      <div class="ets-sample-head">
+        <div>
+          <div style="font-weight:800; font-size:15px; color:#9f1239;">📌 ${escapeHtml(pData ? pData.title : smp.title)}</div>
+          <div style="font-size:13.5px; color:var(--text-body); margin-top:4px;">${smp.summaryVi}</div>
+        </div>
+        <div class="ets-sample-actions">
+          <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${sampleBtnLabel}" onclick="app.playPartSample('${partCode}', false)">${sampleBtnLabel}</button>
+          ${hasItems ? `<button class="btn-exam-all" onclick="app.playAllListeningPart('${partCode}')">▶ Phát liên tục cả ${partCode} (Thi thật)</button>` : ""}
+        </div>
+      </div>
+      <details id="etsSampleDetails_${partCode}" class="ets-sample-details">
+        <summary>📖 Xem chi tiết Ví dụ mẫu (Directions &amp; Sample Example) chuẩn đề thi ETS của ${partCode}</summary>
+        ${smp.sampleHtml}
+      </details>
+    </div>`;
+  }
+
   function loadListeningPart(partCode, preserveScroll) {
     if (!preserveScroll) stopAudio();
     state.listenPart = partCode;
@@ -597,22 +1039,43 @@
       b.classList.toggle("active", b.getAttribute("data-part") === partCode);
     });
 
-    const curSet = getCurrentSet();
-    const pData = curSet.listening[partCode];
+    const curSet = getCurrentListeningSet(partCode);
+    if (curSet && curSet.id !== state.currentSetId) {
+      state.currentSetId = curSet.id;
+      const listenSel = document.getElementById("listenSetSelect");
+      if (listenSel) listenSel.value = curSet.id;
+    }
+
+    const pData = curSet?.listening?.[partCode];
     const guideEl = document.getElementById("listeningGuideBox");
     const container = document.getElementById("listeningContainer");
-    if (!pData || !container) return;
+    if (!container) return;
+
+    if (!pData) {
+      if (guideEl) guideEl.innerHTML = renderPartSampleBanner(partCode, null, false);
+      container.innerHTML = `<div class="q-card" style="text-align:center; padding:28px;">
+        <h3 style="margin-bottom:8px;">Bộ đề đang chọn chưa có phần ${partCode}</h3>
+        <p style="color:var(--text-muted); margin-bottom:14px;">Bạn hãy bấm chọn bộ đề Full Listening bên dưới để luyện ngay ${partCode} kèm ảnh HD và Audio chuẩn ETS:</p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="app.switchEtsSet('ets2024_t1')">🎧 Mở Đề 1: ETS 2024 – Test 1 (Đủ P1–P4)</button>
+          <button class="btn-outline" onclick="app.switchEtsSet('ets2024_t2')">🎧 Mở Đề 2: ETS 2024 – Test 2 (Đủ P1–P4)</button>
+          <button class="btn-outline" onclick="app.switchEtsSet('ets2020_t1')">🎧 Mở ETS 2020 – Test 1 (Đủ P1–P4)</button>
+        </div>
+      </div>`;
+      return;
+    }
 
     if (guideEl) {
-      guideEl.innerHTML = `<strong>📌 ${escapeHtml(pData.title)}</strong><br/>${escapeHtml(pData.guide)}`;
+      guideEl.className = "";
+      guideEl.innerHTML = renderPartSampleBanner(partCode, pData, true);
     }
 
     if (partCode === "P1") {
       container.innerHTML = pData.items.map((it) => {
         const uid = `${curSet.id}_${it.id}`;
         const abtn = `abtn_${uid}`;
-        const playLabel = `▶ Bấm để nghe Câu ${it.no} (4 phương án A–D)`;
-        return `<div class="q-card">
+        const playLabel = `▶ Bấm để nghe Câu ${it.no} (Đọc rõ A, B, C, D)`;
+        return `<div class="q-card" id="card_${uid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${it.no} • Part 1</span>
             <span class="pill-blue">${escapeHtml(curSet.badge)} • Ảnh gốc sắc nét</span>
@@ -634,18 +1097,18 @@
         const isAnswered = typeof state.answers[uid] === "number";
         const peek = document.getElementById("peekTranscriptToggle")?.checked;
         const abtn = `abtn_${uid}`;
-        const playLabel = `▶ Bấm để nghe Câu ${it.no} (Hỏi – Đáp)`;
+        const playLabel = `▶ Bấm để nghe Câu ${it.no} (Hỏi + Đọc rõ A, B, C)`;
         const qDisplay = (isAnswered || peek)
           ? `<div class="q-stem">Câu hỏi: "${escapeHtml(it.q)}" ${it.viQ ? `<div class="mcq-vi-sub">↳ ${escapeHtml(it.viQ)}</div>` : ""}</div>`
-          : `<div class="q-stem" style="color:var(--text-muted); font-weight:600;">🎧 Câu hỏi được ẩn chữ như đề thi thật — Hãy bấm nút Nghe bên dưới!</div>`;
-        return `<div class="q-card">
+          : `<div class="q-stem" style="color:var(--text-muted); font-weight:600;">🎧 Câu hỏi &amp; 3 phương án được ẩn chữ như đề thi thật — Audio sẽ đọc rõ Câu hỏi rồi đến <strong>(A)</strong>, <strong>(B)</strong>, <strong>(C)</strong>!</div>`;
+        return `<div class="q-card" id="card_${uid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${it.no} • Part 2</span>
-            <span class="pill-gray">Question – Response (3 lựa chọn)</span>
+            <span class="pill-gray">Question – Response (3 lựa chọn A–C)</span>
           </div>
           <div class="audio-bar">
             <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${playLabel}" onclick="app.playListeningItem('P2', '${it.id}', false)">${playLabel}</button>
-            <button class="btn-audio-replay" onclick="app.playListeningItem('P2', '${it.id}', true)">🔁 Nghe lại</button>
+            <button class="btn-audio-replay" onclick="app.playListeningItem('P2', '${it.id}', true)">🔁 Nghe lại từ đầu</button>
             ${(isAnswered || peek) ? `<button class="btn-audio-mini" data-say="${escapeHtml(it.q)}" onclick="app.speakDataAttr(this)">🔊 Nghe riêng câu hỏi</button>` : ""}
           </div>
           ${qDisplay}
@@ -653,10 +1116,10 @@
         </div>`;
       }).join("");
     } else {
-      // Part 3 & Part 4
       container.innerHTML = pData.sets.map((st) => {
-        const abtn = `abtn_${curSet.id}_${st.id}`;
-        const kindLabel = partCode === "P3" ? "Hội thoại" : "Bài độc thoại";
+        const setUid = `${curSet.id}_${st.id}`;
+        const abtn = `abtn_${setUid}`;
+        const kindLabel = partCode === "P3" ? "Hội thoại" : "Bài nói";
         const playLabel = `▶ Bấm để nghe ${kindLabel} (Câu ${st.range})`;
 
         let graphicBlock = "";
@@ -670,11 +1133,12 @@
           graphicBlock = `<div class="doc-box"><div style="font-weight:700; margin-bottom:6px; color:var(--primary);">📊 ${escapeHtml(st.graphicTitle || "Bảng thông tin đi kèm")}</div>${st.graphic}</div>`;
         }
 
-        const scriptHtml = st.script.map((ln) => {
-          const spName = ln.sp === "M" ? "Nam (M)" : ln.sp === "W" ? "Nữ (W)" : "Người nói";
-          return `<div class="script-line">
+        const scriptHtml = st.script.map((ln, lnIdx) => {
+          const spName = ln.sp.startsWith("M") ? "Nam (M)" : ln.sp.startsWith("W") ? "Nữ (W)" : "Người nói";
+          const lnTag = `${setUid}_ln_${lnIdx}`;
+          return `<div class="script-line" data-audio-tag="${lnTag}">
             <div>
-              <span class="sp-badge sp-${ln.sp}">${spName}</span>
+              <span class="sp-badge sp-${ln.sp.charAt(0)}">${spName}</span>
               <span>${escapeHtml(ln.t)}</span>
               ${ln.vi ? `<div class="mcq-vi-sub" style="margin-top:3px;">↳ ${escapeHtml(ln.vi)}</div>` : ""}
             </div>
@@ -684,13 +1148,13 @@
 
         const qsHtml = st.questions.map((qObj) => {
           const uid = `${curSet.id}_${st.id}_${qObj.no}`;
-          return `<div class="sub-q-block">
-            <div class="q-stem">${qObj.no}. ${escapeHtml(qObj.q)}</div>
+          return `<div class="sub-q-block" data-audio-tag="${uid}">
+            <div class="q-stem">${qObj.no}. ${escapeHtml(qObj.q)} <button class="btn-audio-mini" style="margin-left:6px;" title="Nghe câu hỏi ${qObj.no}" data-say="Number ${qObj.no}. ${escapeHtml(qObj.q)}" onclick="app.speakDataAttr(this)">🔊</button></div>
             ${renderMcqOptions(uid, qObj.options, null, qObj.answer, qObj.explain, false, "")}
           </div>`;
         }).join('<hr class="sub-q-divider" />');
 
-        return `<div class="q-card">
+        return `<div class="q-card" id="card_${setUid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${st.range} • ${partCode}</span>
             <span class="pill-blue">${escapeHtml(curSet.badge)} • ${st.graphicImg || st.graphic ? "Có Biểu đồ / Bản đồ" : kindLabel}</span>
@@ -699,58 +1163,262 @@
           <div class="audio-bar">
             <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${playLabel}" onclick="app.playListeningSet('${partCode}', '${st.id}', false)">${playLabel}</button>
             <button class="btn-audio-replay" onclick="app.playListeningSet('${partCode}', '${st.id}', true)">🔁 Nghe lại từ đầu</button>
-            <span class="audio-hint-text">${partCode === "P3" ? "Tự động đọc phân vai giọng Nam & Nữ" : "Giọng đọc thông báo chuẩn phòng thi"}</span>
+            <span class="audio-hint-text">${partCode === "P3" ? "Phân vai Nam & Nữ đa giọng Mỹ/Anh/Úc chuẩn ETS" : "Giọng đọc thông báo chuẩn phòng thi ETS"}</span>
           </div>
           ${qsHtml}
           <details class="transcript-box">
-            <summary>📜 Bấm để xem Lời thoại Audio (Transcript) & Dịch song ngữ Câu ${st.range}</summary>
+            <summary>📜 Bấm để xem Lời thoại Audio (Transcript) &amp; Dịch song ngữ Câu ${st.range}</summary>
             <div style="margin-top:10px;">${scriptHtml}</div>
           </details>
         </div>`;
       }).join("");
     }
+
+    if (activeAudioBtnId) {
+      const mode = cloudAudioEl && cloudAudioEl.paused ? "paused" : "playing";
+      updateAudioButtonUI(activeAudioBtnId, mode);
+    }
   }
 
-  function playListeningItem(partCode, itemId, forceRestart) {
-    const curSet = getCurrentSet();
-    const item = (curSet.listening[partCode]?.items || []).find((x) => x.id === itemId);
-    if (!item) return;
-    const btnId = `abtn_${curSet.id}_${item.id}`;
+  const P1_VOICES = ["W", "M", "W3", "M2", "W", "M"];
+  const P2_PAIRS = [
+    ["M", "W"],
+    ["W", "M2"],
+    ["M2", "W3"],
+    ["W3", "M"],
+    ["M", "W3"],
+    ["W", "M"]
+  ];
+
+  function buildListeningItemSegments(curSet, partCode, item) {
+    const uid = `${curSet.id}_${item.id}`;
     const segs = [];
 
     if (partCode === "P1") {
-      segs.push({ text: `Number ${item.no}. Look at the picture marked number ${item.no}.`, role: "N", label: `Câu ${item.no} – Giới thiệu`, pauseMs: 450 });
+      const spRole = P1_VOICES[(Math.max(1, item.no) - 1) % P1_VOICES.length];
+      segs.push({
+        text: `Number ${item.no}. Look at the picture marked number ${item.no} in your test book.`,
+        role: "N",
+        pauseMs: 650,
+        tag: `${uid}_intro`,
+        label: `Câu ${item.no} (Part 1) • Giới thiệu câu hỏi`
+      });
       item.options.forEach((opt, i) => {
-        segs.push({ text: `${LETTERS[i]}. ${opt}`, role: i % 2 === 0 ? "W" : "M", label: `Câu ${item.no} – Phương án (${LETTERS[i]})`, pauseMs: 650 });
+        const lt = LETTERS[i];
+        segs.push({
+          text: `${lt}.`,
+          role: spRole,
+          pauseMs: 180,
+          tag: `${uid}_opt_${i}`,
+          label: `Câu ${item.no} • Đang đọc phương án (${lt})`
+        });
+        segs.push({
+          text: opt,
+          role: spRole,
+          pauseMs: i < item.options.length - 1 ? 1050 : 400,
+          tag: `${uid}_opt_${i}`,
+          label: `Câu ${item.no} • Đang đọc phương án (${lt})`
+        });
       });
     } else if (partCode === "P2") {
-      segs.push({ text: `Number ${item.no}. ${item.q}`, role: "M", label: `Câu ${item.no} – Đọc câu hỏi`, pauseMs: 700 });
+      const [qRole, aRole] = P2_PAIRS[(Math.max(1, item.no) - 1) % P2_PAIRS.length];
+      segs.push({
+        text: `Number ${item.no}.`,
+        role: "N",
+        pauseMs: 260,
+        tag: `${uid}_q`,
+        label: `Câu ${item.no} (Part 2) • Đang đọc câu hỏi`
+      });
+      segs.push({
+        text: item.q,
+        role: qRole,
+        pauseMs: 850,
+        tag: `${uid}_q`,
+        label: `Câu ${item.no} (Part 2) • Đang đọc câu hỏi`
+      });
       item.options.forEach((opt, i) => {
-        segs.push({ text: `${LETTERS[i]}. ${opt}`, role: "W", label: `Câu ${item.no} – Phương án (${LETTERS[i]})`, pauseMs: 600 });
+        const lt = LETTERS[i];
+        segs.push({
+          text: `${lt}.`,
+          role: aRole,
+          pauseMs: 180,
+          tag: `${uid}_opt_${i}`,
+          label: `Câu ${item.no} • Đang đọc phương án (${lt})`
+        });
+        segs.push({
+          text: opt,
+          role: aRole,
+          pauseMs: i < item.options.length - 1 ? 1000 : 400,
+          tag: `${uid}_opt_${i}`,
+          label: `Câu ${item.no} • Đang đọc phương án (${lt})`
+        });
       });
     }
+    return segs;
+  }
+
+  function inferGraphicNoun(st) {
+    const t = String(st.graphicTitle || "").toLowerCase();
+    if (/map|floor|plan|layout|street/.test(t)) return "map";
+    if (/schedule|itinerary|agenda|hours|workshop/.test(t)) return "schedule";
+    if (/menu/.test(t)) return "menu";
+    if (/chart|graph|sales/.test(t)) return "chart";
+    if (/list|directory|steps/.test(t)) return "list";
+    return "graphic";
+  }
+
+  function buildListeningSetSegments(curSet, partCode, st, setIdx = 0) {
+    const setUid = `${curSet.id}_${st.id}`;
+    const rangeSpoken = String(st.range || "").replace(/[–-]/g, " through ");
+    const hasGraphic = Boolean(st.graphicImg || st.graphic);
+    const gSuffix = hasGraphic ? ` and ${inferGraphicNoun(st)}` : "";
+    const intro = partCode === "P3"
+      ? `Questions ${rangeSpoken} refer to the following conversation${gSuffix}.`
+      : `Questions ${rangeSpoken} refer to the following talk${gSuffix}.`;
+
+    const segs = [{
+      text: intro,
+      role: "N",
+      pauseMs: 750,
+      tag: `${setUid}_intro`,
+      label: `Câu ${st.range} (${partCode}) • Giới thiệu tình huống`
+    }];
+
+    const p3MalePool = ["M", "M2", "M3"];
+    const p3FemalePool = ["W", "W3", "W2"];
+    const p4Pool = ["M", "W", "M2", "W3"];
+    const mVoice = p3MalePool[setIdx % p3MalePool.length];
+    const wVoice = p3FemalePool[setIdx % p3FemalePool.length];
+    const talkVoice = p4Pool[setIdx % p4Pool.length];
+
+    st.script.forEach((ln, idx) => {
+      let role = talkVoice;
+      let roleLabel = "Bài nói";
+      if (partCode === "P3") {
+        if (ln.sp === "M2") { role = "M2"; roleLabel = "Giọng Nam 2"; }
+        else if (ln.sp === "W2") { role = "W2"; roleLabel = "Giọng Nữ 2"; }
+        else if (String(ln.sp).startsWith("M")) { role = mVoice; roleLabel = "Giọng Nam"; }
+        else { role = wVoice; roleLabel = "Giọng Nữ"; }
+      }
+      segs.push({
+        text: ln.t,
+        role,
+        pauseMs: idx < st.script.length - 1 ? 320 : 850,
+        tag: `${setUid}_ln_${idx}`,
+        label: `Câu ${st.range} • Lượt ${idx + 1} (${roleLabel})`
+      });
+    });
+
+    const readOpts = Boolean(document.getElementById("readP34OptionsToggle")?.checked);
+    st.questions.forEach((q, qi) => {
+      const qUid = `${curSet.id}_${st.id}_${q.no}`;
+      segs.push({
+        text: `Number ${q.no}.`,
+        role: "N",
+        pauseMs: 220,
+        tag: qUid,
+        label: `Đang đọc Câu hỏi ${q.no}`
+      });
+      segs.push({
+        text: q.q,
+        role: "N",
+        pauseMs: readOpts ? 500 : (qi < st.questions.length - 1 ? 2300 : 400),
+        tag: qUid,
+        label: `Đang đọc Câu hỏi ${q.no} (Hãy chọn A, B, C hoặc D)`
+      });
+      if (readOpts && Array.isArray(q.options)) {
+        q.options.forEach((optText, oi) => {
+          const lt = LETTERS[oi];
+          segs.push({
+            text: `${lt}.`,
+            role: "N",
+            pauseMs: 180,
+            tag: `${qUid}_opt_${oi}`,
+            label: `Câu ${q.no} • Đang đọc phương án (${lt})`
+          });
+          segs.push({
+            text: optText,
+            role: "N",
+            pauseMs: oi < q.options.length - 1 ? 750 : 1400,
+            tag: `${qUid}_opt_${oi}`,
+            label: `Câu ${q.no} • Đang đọc phương án (${lt})`
+          });
+        });
+      }
+    });
+
+    return segs;
+  }
+
+  function playListeningItem(partCode, itemId, forceRestart) {
+    const curSet = getCurrentListeningSet(partCode);
+    const item = (curSet.listening[partCode]?.items || []).find((x) => x.id === itemId);
+    if (!item) return;
+    const btnId = `abtn_${curSet.id}_${item.id}`;
+    const segs = buildListeningItemSegments(curSet, partCode, item);
     playSegments(btnId, segs, forceRestart);
   }
 
   function playListeningSet(partCode, setId, forceRestart) {
-    const curSet = getCurrentSet();
-    const st = (curSet.listening[partCode]?.sets || []).find((x) => x.id === setId);
+    const curSet = getCurrentListeningSet(partCode);
+    const sets = curSet.listening[partCode]?.sets || [];
+    const setIdx = sets.findIndex((x) => x.id === setId);
+    const st = sets[setIdx];
     if (!st) return;
     const btnId = `abtn_${curSet.id}_${st.id}`;
-    const intro = partCode === "P3"
-      ? `Questions ${st.range.replace("–", " through ")} refer to the following conversation.`
-      : `Questions ${st.range.replace("–", " through ")} refer to the following talk.`;
-
-    const segs = [{ text: intro, role: "N", label: `Giới thiệu Câu ${st.range}`, pauseMs: 600 }];
-    st.script.forEach((ln, idx) => {
-      const roleName = ln.sp === "M" ? "Giọng Nam" : ln.sp === "W" ? "Giọng Nữ" : "Người độc thoại";
-      segs.push({ text: ln.t, role: ln.sp, label: `Câu ${st.range} – Lượt ${idx + 1} (${roleName})`, pauseMs: 450 });
-    });
-    st.questions.forEach((q) => {
-      segs.push({ text: `Number ${q.no}. ${q.q}`, role: "N", label: `Đọc câu hỏi ${q.no}`, pauseMs: 700 });
-    });
+    const segs = buildListeningSetSegments(curSet, partCode, st, Math.max(0, setIdx));
     playSegments(btnId, segs, forceRestart);
   }
+
+  function playAllListeningPart(partCode) {
+    const curSet = getCurrentListeningSet(partCode);
+    const pData = curSet?.listening?.[partCode];
+    if (!pData) return;
+
+    const queue = [];
+    if (partCode === "P1" || partCode === "P2") {
+      (pData.items || []).forEach((it) => {
+        const uid = `${curSet.id}_${it.id}`;
+        queue.push({
+          btnId: `abtn_${uid}`,
+          cardId: `card_${uid}`,
+          segs: buildListeningItemSegments(curSet, partCode, it)
+        });
+      });
+    } else {
+      (pData.sets || []).forEach((st, idx) => {
+        const setUid = `${curSet.id}_${st.id}`;
+        queue.push({
+          btnId: `abtn_${setUid}`,
+          cardId: `card_${setUid}`,
+          segs: buildListeningSetSegments(curSet, partCode, st, idx)
+        });
+      });
+    }
+    if (!queue.length) return;
+
+    let qIdx = 0;
+    function runNext() {
+      if (qIdx >= queue.length) {
+        stopAudio();
+        setAudioBanner(`🎉 Đã phát hoàn tất toàn bộ ${partCode}! Bạn hãy kiểm tra lại đáp án và giải thích chi tiết.`);
+        return;
+      }
+      const cur = queue[qIdx++];
+      if (qIdx < queue.length) {
+        fetchCloudMp3Bundle(queue[qIdx].segs).catch(() => {});
+      }
+      const cardEl = document.getElementById(cur.cardId);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      playSegments(cur.btnId, cur.segs, true, () => {
+        setTimeout(runNext, 900);
+      });
+    }
+    runNext();
+  }
+
   // ===== READING (PART 5 – PART 7) =====
   function loadReadingPart(partCode, preserveScroll) {
     state.readPart = partCode;
@@ -1776,6 +2444,11 @@
     loadListeningPart,
     playListeningItem,
     playListeningSet,
+    playPartSample,
+    playAllListeningPart,
+    togglePauseAudio,
+    seekAudio,
+    changeAudioSpeed,
     stopAudio,
     speakDataAttr,
     selectMcq,

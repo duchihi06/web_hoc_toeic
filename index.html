@@ -152,21 +152,35 @@
 
           <div class="toolbar-card">
             <div class="toolbar-group">
-              <span>🔊 Tốc độ đọc:</span>
-              <select id="listenSpeedSelect">
-                <option value="0.85">0.85x (Chậm – rõ từng từ)</option>
-                <option value="1" selected>1.0x (Chuẩn phòng thi)</option>
-                <option value="1.12">1.12x (Nhanh – phản xạ cao)</option>
+              <span>🔊 Tốc độ:</span>
+              <select id="listenSpeedSelect" onchange="app.changeAudioSpeed(this.value)">
+                <option value="0.85">0.85x (Chậm – nghe rõ từng từ)</option>
+                <option value="1" selected>1.0x (Chuẩn băng thi ETS)</option>
+                <option value="1.15">1.15x (Nhanh – luyện phản xạ)</option>
               </select>
-              <button class="btn-stop-audio" onclick="app.stopAudio()">⏹ Dừng Audio</button>
+              <span class="cp-device-badge">✅ Cloud MP3 • Mọi máy &amp; điện thoại đều nghe được</span>
             </div>
-            <div class="toolbar-group">
+            <div class="toolbar-group" style="gap:14px; flex-wrap:wrap;">
               <label class="checkbox-lbl">
-                <input type="checkbox" id="peekTranscriptToggle" onchange="app.loadListeningPart(app.state.listenPart)" />
-                Hiện sẵn chữ đáp án Part 1 & 2 trước khi chọn
+                <input type="checkbox" id="peekTranscriptToggle" onchange="app.loadListeningPart(app.state.listenPart, true)" />
+                Hiện sẵn chữ Part 1 &amp; 2
+              </label>
+              <label class="checkbox-lbl" title="Mặc định chuẩn thi thật ETS: Part 1 & 2 đọc rõ A, B, C, D; Part 3 & 4 đọc hội thoại + câu hỏi. Bật ô này nếu muốn đọc luôn cả A, B, C, D ở Part 3 & 4.">
+                <input type="checkbox" id="readP34OptionsToggle" />
+                Đọc cả (A)(B)(C)(D) ở Part 3 &amp; 4
               </label>
             </div>
-            <div class="audio-live-banner" id="audioLiveStatus">🔈 Bấm nút <strong>"▶ Bấm để nghe"</strong> ở từng câu để bắt đầu nghe.</div>
+            <div class="cloud-player-bar">
+              <div class="cp-top-row">
+                <div id="audioLiveStatus" style="font-size:13.5px; color:#9f1239; font-weight:600;">🔈 Sẵn sàng phát Cloud MP3 (tự động đọc rõ <strong>A, B, C, D</strong> trước mỗi đáp án). Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ!</div>
+              </div>
+              <div class="cp-controls">
+                <button id="btnAudioPauseResume" class="btn-cp-toggle" onclick="app.togglePauseAudio()" disabled>▶ Phát / Tạm dừng</button>
+                <input id="audioSeekRange" class="audio-seek-slider" type="range" min="0" max="1000" value="0" oninput="app.seekAudio(this.value)" disabled />
+                <span id="audioTimeText" class="cp-time">00:00 / 00:00</span>
+                <button class="btn-stop-audio" onclick="app.stopAudio()">⏹ Dừng</button>
+              </div>
+            </div>
           </div>
 
           <div id="listeningGuideBox" class="guide-banner"></div>
@@ -498,5 +512,6 @@
   <script src="data_ets2020_t10.js"></script>
   <script src="data_sw.js"></script>
   <script src="app.js"></script>
+  <audio id="toeicCloudAudio" preload="auto" playsinline style="display:none"></audio>
 </body>
 </html>
