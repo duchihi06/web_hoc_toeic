@@ -7,7 +7,7 @@ import { synthesizeSegmentsToMp3 } from "./_tts_engine.js";
 
 function setCors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Access-Control-Expose-Headers", "X-Segment-Timings, X-TTS-Engine, X-Total-Duration-Ms");
 }
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
     let segments = [];
     let ratePct = 0;
 
-    if (req.method === "GET") {
+    if (req.method === "GET" || req.method === "HEAD") {
       const { batch, text, role = "N", rate = "0", pause = "0", tag = "" } = req.query || {};
       ratePct = Math.max(-35, Math.min(35, Number(rate) || 0));
       if (batch) {
@@ -76,7 +76,7 @@ export default async function handler(req, res) {
     metric("tts.synthesized", 1, { outcome: "success", engine });
     metric("tts.duration_ms", performance.now() - startedAt, { outcome: "success", engine });
 
-    if (req.method === "GET") {
+    if (req.method === "GET" || req.method === "HEAD") {
       // Cache vĩnh viễn trên Vercel Edge CDN để mọi lượt nghe sau tải tức thì (< 30ms)
       res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     } else {
@@ -92,6 +92,7 @@ export default async function handler(req, res) {
     if (slimTimings.length < 3800) {
       res.setHeader("X-Segment-Timings", slimTimings);
     }
+    if (req.method === "HEAD") return res.status(200).end();
     return res.status(200).send(mp3);
   } catch (err) {
     metric("tts.synthesized", 1, { outcome: "error", engine: "none" });

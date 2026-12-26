@@ -11,10 +11,12 @@
     writeTabIdx: 0,
     answers: {},       // { [uid]: chosenIndex }
     learnedWords: {},  // { [wordId]: true }
-    writingDrafts: {}  // { [taskId]: text }
+    writingDrafts: {}, // { [taskId]: text }
+    submittedParts: {} // { [scopeKey]: true }
   };
 
   let state = loadState();
+  state.submittedParts = state.submittedParts || {};
   let filteredVocab = [];
   let fcIndex = 0;
   let fcFlipped = false;
@@ -267,15 +269,17 @@
       .replace(/"/g, "&quot;");
   }
 
-  // ===== HỆ THỐNG ÂM THANH CLOUD MP3 ĐA THIẾT BỊ (CHẠY TRÊN 100% MÁY & ĐIỆN THOẠI) =====
-  const SILENT_WAV_URI = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-  const audioBlobCache = new Map();
+  // ===== HỆ THỐNG ÂM THANH CLOUD MP3 ĐỒNG BỘ TRỰC TIẾP (100% MỌI THIẾT BỊ & ĐIỆN THOẠI) =====
+  // Gán trực tiếp el.src = GET /api/tts?... và gọi el.play() ĐỒNG BỘ ngay trong sự kiện click của người dùng (0ms, không await trước play).
+  // Đảm bảo Safari iPhone/iPad, trình duyệt trong Zalo/Messenger, Android, Chrome, Edge, Firefox đều phát âm thanh 100%.
   let cloudAudioEl = null;
-  let audioUnlocked = false;
   let activeTimings = [];
   let activeTagLabels = {};
   let currentHighlightTag = "";
   let activeOnFinish = null;
+  let activeSegmentsSnapshot = [];
+  let activeStreamUrl = "";
+  let autoBtnCounter = 0;
 
   function getTtsEndpoint() {
     const h = window.location.hostname || "";
@@ -293,11 +297,82 @@
     return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
   }
 
+  function setGlobalAudioPill(text, visible) {
+    const pill = document.getElementById("globalAudioPill");
+    const txtEl = document.getElementById("globalAudioPillText");
+    if (!pill) return;
+    if (!visible || state.currentView === "listening") {
+      pill.classList.add("hidden");
+      return;
+    }
+    if (txtEl && text) txtEl.textContent = text;
+    pill.classList.remove("hidden");
+  }
+
+  function estimateSegmentTimings(segments) {
+    const est = [];
+    let cur = 0;
+    segments.forEach((s, idx) => {
+      const words = String(s.text || "").trim().split(/\s+/).filter(Boolean).length;
+      const chars = String(s.text || "").length;
+      const dur = Math.max(420, Math.round(chars * 62 + words * 55));
+      const start = cur;
+      const end = start + dur;
+      est.push([start, end, s.tag || ""]);
+      cur = end + (idx < segments.length - 1 ? (Number(s.pauseMs) || 350) : 0);
+    });
+    return { timings: est, estTotalMs: Math.max(1, cur) };
+  }
+
   function ensureCloudAudio() {
     if (cloudAudioEl) return cloudAudioEl;
     cloudAudioEl = document.getElementById("toeicCloudAudio") || new Audio();
     cloudAudioEl.preload = "auto";
     cloudAudioEl.setAttribute("playsinline", "");
+    cloudAudioEl.setAttribute("webkit-playsinline", "");
+
+    cloudAudioEl.addEventListener("loadedmetadata", () => {
+      if (!activeAudioBtnId) return;
+      const durMs = (cloudAudioEl.duration || 0) * 1000;
+      if (durMs > 200 && activeTimings.length && activeTimings._isEstimated && activeTimings._estTotalMs > 0) {
+        const ratio = durMs / activeTimings._estTotalMs;
+        activeTimings = activeTimings.map(([s, e, g]) => [Math.round(s * ratio), Math.round(e * ratio), g]);
+      }
+    });
+
+    cloudAudioEl.addEventListener("waiting", () => {
+      if (!activeAudioBtnId) return;
+      updateAudioButtonUI(activeAudioBtnId, "loading");
+      setGlobalAudioPill("⏳ Đang tải Audio...", true);
+    });
+
+    cloudAudioEl.addEventListener("playing", () => {
+      if (!activeAudioBtnId) return;
+      cloudAudioEl.playbackRate = getAudioSpeed();
+      const pauseBtn = document.getElementById("btnAudioPauseResume");
+      if (pauseBtn) {
+        pauseBtn.disabled = false;
+        pauseBtn.innerHTML = "⏸ Tạm dừng";
+      }
+      updateAudioButtonUI(activeAudioBtnId, "playing");
+      const firstLbl = activeSegmentsSnapshot[0]?.label || "Đang phát Audio tiếng Anh";
+      setAudioBanner("🔊 " + firstLbl);
+      setGlobalAudioPill("🔊 " + firstLbl, true);
+
+      // Đọc X-Segment-Timings chính xác từ bộ nhớ đệm CDN (không làm gián đoạn luồng đang phát)
+      const urlToCheck = activeStreamUrl;
+      const tokenSnap = audioQueueToken;
+      if (urlToCheck && activeTimings._isEstimated) {
+        fetch(urlToCheck, { method: "HEAD" }).then((r) => {
+          if (tokenSnap !== audioQueueToken) return;
+          const th = r.headers.get("X-Segment-Timings");
+          if (th) {
+            const parsed = JSON.parse(th);
+            if (Array.isArray(parsed) && parsed.length) activeTimings = parsed;
+          }
+        }).catch(() => {});
+      }
+    });
 
     cloudAudioEl.addEventListener("timeupdate", () => {
       if (!activeAudioBtnId) return;
@@ -315,20 +390,12 @@
       syncHighlightToTime(cur * 1000);
     });
 
-    cloudAudioEl.addEventListener("play", () => {
-      const pauseBtn = document.getElementById("btnAudioPauseResume");
-      if (pauseBtn) {
-        pauseBtn.disabled = false;
-        pauseBtn.innerHTML = "⏸ Tạm dừng";
-      }
-      if (activeAudioBtnId) updateAudioButtonUI(activeAudioBtnId, "playing");
-    });
-
     cloudAudioEl.addEventListener("pause", () => {
       if (!activeAudioBtnId || cloudAudioEl.ended) return;
       const pauseBtn = document.getElementById("btnAudioPauseResume");
       if (pauseBtn) pauseBtn.innerHTML = "▶ Tiếp tục";
       updateAudioButtonUI(activeAudioBtnId, "paused");
+      setGlobalAudioPill("⏸ Đã tạm dừng Audio", true);
     });
 
     cloudAudioEl.addEventListener("ended", () => {
@@ -348,27 +415,20 @@
         pauseBtn.disabled = true;
         pauseBtn.innerHTML = "▶ Phát / Tạm dừng";
       }
-      setAudioBanner("✅ Đã phát xong đoạn nghe. Bạn hãy chọn đáp án hoặc bấm <strong>🔁 Nghe lại từ đầu</strong>.");
+      setGlobalAudioPill("", false);
+      setAudioBanner("✅ Đã phát xong đoạn nghe. Bạn hãy chọn đáp án A / B / C / D hoặc bấm <strong>🔁 Nghe lại từ đầu</strong>.");
+    });
+
+    cloudAudioEl.addEventListener("error", () => {
+      if (!activeAudioBtnId) return;
+      const myToken = audioQueueToken;
+      const btnSnap = activeAudioBtnId;
+      const segSnap = activeSegmentsSnapshot.slice();
+      const cbSnap = activeOnFinish;
+      playOfflineWebSpeechFallback(btnSnap, segSnap, myToken, cbSnap);
     });
 
     return cloudAudioEl;
-  }
-
-  function unlockAudioOnGesture() {
-    const el = ensureCloudAudio();
-    if (audioUnlocked) return;
-    try {
-      el.src = SILENT_WAV_URI;
-      const p = el.play();
-      if (p && typeof p.then === "function") {
-        p.then(() => {
-          el.pause();
-          audioUnlocked = true;
-        }).catch(() => {});
-      } else {
-        audioUnlocked = true;
-      }
-    } catch (e) {}
   }
 
   function clearSpeakingHighlight() {
@@ -395,6 +455,7 @@
       });
       if (activeTagLabels[foundTag]) {
         setAudioBanner("🔊 " + activeTagLabels[foundTag]);
+        setGlobalAudioPill("🔊 " + activeTagLabels[foundTag], true);
       }
     }
   }
@@ -450,17 +511,39 @@
     if (el) el.innerHTML = html;
   }
 
+  function ensureButtonTrackable(btnEl) {
+    if (!btnEl || typeof btnEl.getAttribute !== "function") return "__single__";
+    let id = btnEl.getAttribute("data-abtn");
+    if (!id) {
+      id = "abtn_auto_" + (++autoBtnCounter);
+      btnEl.setAttribute("data-abtn", id);
+    }
+    if (!btnEl.getAttribute("data-orig-label")) {
+      btnEl.setAttribute("data-orig-label", btnEl.innerHTML);
+    }
+    return id;
+  }
+
   function updateAudioButtonUI(btnId, mode) {
-    document.querySelectorAll(".btn-audio-main[data-abtn]").forEach((btn) => {
-      const orig = btn.getAttribute("data-orig-label") || "▶ Bấm để nghe";
+    document.querySelectorAll("[data-abtn]").forEach((btn) => {
+      const orig = btn.getAttribute("data-orig-label") || btn.innerHTML;
+      const isMini = btn.classList.contains("btn-audio-mini");
       if (btn.getAttribute("data-abtn") === btnId && mode) {
         btn.classList.add("playing");
-        if (mode === "loading") btn.innerHTML = "⏳ Đang tải Audio chuẩn ETS...";
-        else if (mode === "paused") btn.innerHTML = "▶ Đang tạm dừng (Bấm để nghe tiếp)";
-        else btn.innerHTML = "⏸ Đang phát... (Bấm để tạm dừng)";
+        if (isMini) {
+          btn.innerHTML = mode === "loading" ? "⏳" : mode === "paused" ? "▶" : "⏹";
+        } else if (mode === "loading") {
+          btn.innerHTML = "⏳ Đang tải âm thanh...";
+        } else if (mode === "paused") {
+          btn.innerHTML = "▶ Tiếp tục nghe";
+        } else {
+          btn.innerHTML = "⏸ Đang phát... (Bấm để tạm dừng)";
+        }
       } else {
         btn.classList.remove("playing");
-        btn.innerHTML = orig;
+        if (btn.getAttribute("data-orig-label")) {
+          btn.innerHTML = orig;
+        }
       }
     });
   }
@@ -470,11 +553,13 @@
     activeOnFinish = null;
     activeTimings = [];
     activeTagLabels = {};
+    activeSegmentsSnapshot = [];
+    activeStreamUrl = "";
     clearSpeakingHighlight();
     if (cloudAudioEl) {
       try {
         cloudAudioEl.pause();
-        cloudAudioEl.currentTime = 0;
+        cloudAudioEl.removeAttribute("src");
       } catch (e) {}
     }
     if ("speechSynthesis" in window) {
@@ -484,6 +569,7 @@
       updateAudioButtonUI(activeAudioBtnId, false);
       activeAudioBtnId = null;
     }
+    setGlobalAudioPill("", false);
     const pauseBtn = document.getElementById("btnAudioPauseResume");
     if (pauseBtn) {
       pauseBtn.disabled = true;
@@ -496,7 +582,7 @@
     }
     const timeEl = document.getElementById("audioTimeText");
     if (timeEl) timeEl.textContent = "00:00 / 00:00";
-    setAudioBanner('🔈 Đã sẵn sàng phát Cloud MP3 (tự động đọc rõ <strong>A, B, C, D</strong> trước mỗi đáp án). Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ!');
+    setAudioBanner('🔈 Đã sẵn sàng phát Cloud MP3 trên mọi thiết bị. Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ!');
   }
 
   function encodeBase64UrlUtf8(obj) {
@@ -507,64 +593,45 @@
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  async function fetchCloudMp3Bundle(segments) {
+  function buildDirectTtsUrl(segments) {
+    const endpoint = getTtsEndpoint();
+    if (segments.length === 1 && !segments[0].tag && String(segments[0].text || "").length < 300) {
+      const s = segments[0];
+      return `${endpoint}?role=${encodeURIComponent(s.role || "N")}&text=${encodeURIComponent(s.text)}`;
+    }
     const slim = segments.map((s) => ({
       t: s.text,
       r: s.role || "N",
       p: typeof s.pauseMs === "number" ? s.pauseMs : 350,
       g: s.tag || ""
     }));
-    const cacheKey = JSON.stringify(slim);
-    if (audioBlobCache.has(cacheKey)) {
-      return audioBlobCache.get(cacheKey);
-    }
+    return endpoint + "?batch=" + encodeBase64UrlUtf8(slim);
+  }
 
-    const endpoint = getTtsEndpoint();
-    const b64 = encodeBase64UrlUtf8(slim);
-    let resp;
-    if (b64.length <= 1550) {
-      resp = await fetch(endpoint + "?batch=" + b64);
-    } else {
-      resp = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ segments: slim })
-      });
-    }
-    if (!resp.ok) throw new Error("TTS HTTP " + resp.status);
-
-    let timings = [];
+  function prefetchSegmentsAudio(segments) {
     try {
-      const th = resp.headers.get("X-Segment-Timings");
-      if (th) timings = JSON.parse(th);
+      const url = buildDirectTtsUrl(segments);
+      fetch(url, { method: "HEAD" }).catch(() => {});
     } catch (e) {}
-
-    const blob = await resp.blob();
-    const blobUrl = URL.createObjectURL(blob);
-    const entry = { blobUrl, timings };
-    if (audioBlobCache.size >= 60) {
-      const firstKey = audioBlobCache.keys().next().value;
-      const old = audioBlobCache.get(firstKey);
-      if (old && old.blobUrl) URL.revokeObjectURL(old.blobUrl);
-      audioBlobCache.delete(firstKey);
-    }
-    audioBlobCache.set(cacheKey, entry);
-    return entry;
   }
 
   function playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish) {
     if (!("speechSynthesis" in window)) {
       updateAudioButtonUI(btnId, false);
       activeAudioBtnId = null;
-      setAudioBanner("⚠️ Không thể kết nối máy chủ Audio. Vui lòng kiểm tra kết nối mạng Internet.");
+      setGlobalAudioPill("", false);
+      setAudioBanner("⚠️ Không thể tải âm thanh. Vui lòng kiểm tra kết nối mạng Internet.");
+      showToast("⚠️ Vui lòng kiểm tra kết nối mạng để phát Audio.");
       return;
     }
     const rate = getAudioSpeed();
     let idx = 0;
+    updateAudioButtonUI(btnId, "playing");
     function nextSeg() {
       if (myToken !== audioQueueToken) return;
       if (idx >= segments.length) {
         clearSpeakingHighlight();
+        setGlobalAudioPill("", false);
         if (onFinish) { onFinish(); return; }
         updateAudioButtonUI(btnId, false);
         activeAudioBtnId = null;
@@ -576,7 +643,9 @@
         document.querySelectorAll(".speaking-now").forEach((el) => el.classList.remove("speaking-now"));
         document.querySelectorAll(`[data-audio-tag="${seg.tag}"]`).forEach((el) => el.classList.add("speaking-now"));
       }
-      setAudioBanner("🔊 " + (seg.label || "Đang phát Audio tiếng Anh"));
+      const lbl = seg.label || "Đang phát Audio tiếng Anh";
+      setAudioBanner("🔊 " + lbl);
+      setGlobalAudioPill("🔊 " + lbl, true);
       const u = new SpeechSynthesisUtterance(seg.text);
       u.lang = "en-US";
       const v = pickEnglishVoice(seg.role || "N");
@@ -595,21 +664,33 @@
     nextSeg();
   }
 
-  async function playSegments(btnId, segments, forceRestart, onFinish) {
+  function playSegments(btnId, segments, forceRestart, onFinish) {
     if (!segments || !segments.length) return;
     const el = ensureCloudAudio();
 
     if (!forceRestart && activeAudioBtnId === btnId) {
-      togglePauseAudio();
+      if (btnId.startsWith("abtn_auto_")) {
+        stopAudio();
+      } else {
+        togglePauseAudio();
+      }
       return;
     }
 
-    unlockAudioOnGesture();
-    stopAudio();
+    // Dừng trạng thái cũ nhưng giữ nguyên phiên user-gesture đồng bộ cho Safari/iOS/Zalo
+    audioQueueToken++;
+    clearSpeakingHighlight();
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    if (activeAudioBtnId && activeAudioBtnId !== btnId) {
+      updateAudioButtonUI(activeAudioBtnId, false);
+    }
 
-    const myToken = ++audioQueueToken;
+    const myToken = audioQueueToken;
     activeAudioBtnId = btnId;
     activeOnFinish = onFinish || null;
+    activeSegmentsSnapshot = segments;
 
     const labelsMap = {};
     segments.forEach((s) => {
@@ -617,32 +698,44 @@
     });
     activeTagLabels = labelsMap;
 
+    const { timings, estTotalMs } = estimateSegmentTimings(segments);
+    timings._isEstimated = true;
+    timings._estTotalMs = estTotalMs;
+    activeTimings = timings;
+
+    const streamUrl = buildDirectTtsUrl(segments);
+    activeStreamUrl = streamUrl;
+
     updateAudioButtonUI(btnId, "loading");
-    setAudioBanner("⏳ Đang tải Audio Cloud MP3 chuẩn phòng thi ETS...");
+    setAudioBanner("⏳ Đang tải Audio Cloud MP3 chuẩn ETS...");
+    setGlobalAudioPill("⏳ Đang tải Audio...", true);
 
     try {
-      const bundle = await fetchCloudMp3Bundle(segments);
-      if (myToken !== audioQueueToken) return;
-      activeTimings = bundle.timings || [];
-      audioUnlocked = true;
-      el.src = bundle.blobUrl;
-      el.currentTime = 0;
+      el.pause();
+      el.src = streamUrl;
       el.playbackRate = getAudioSpeed();
-      const firstLabel = segments[0]?.label || "Đang phát Audio chuẩn ETS";
-      setAudioBanner("🔊 " + firstLabel);
-      await el.play();
+      const p = el.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err) => {
+          if (myToken !== audioQueueToken) return;
+          if (err && err.name === "AbortError") return;
+          playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish);
+        });
+      }
     } catch (err) {
       if (myToken !== audioQueueToken) return;
       playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish);
     }
   }
 
-  function speakSingleText(text, role) {
-    playSegments("__single__", [{ text: text, role: role || "N", pauseMs: 0, label: "Đang phát câu tiếng Anh" }], true);
+  function speakSingleText(text, role, btnEl) {
+    const btnId = btnEl ? ensureButtonTrackable(btnEl) : "__single__";
+    playSegments(btnId, [{ text: text, role: role || "N", pauseMs: 0, label: "Đang phát phát âm tiếng Anh" }], false);
   }
 
   // ===== ĐIỀU HƯỚNG & THỐNG KÊ =====
   function navigate(viewName) {
+    if (viewName === "syllabus") viewName = "dashboard";
     stopAudio();
     state.currentView = viewName;
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -727,6 +820,7 @@
   function resetAllProgress() {
     if (!confirm("Bạn có chắc muốn xóa kết quả đã chọn để luyện lại bộ đề từ đầu? (Bản nháp Writing vẫn được giữ)")) return;
     state.answers = {};
+    state.submittedParts = {};
     saveState();
     if (state.currentView === "listening") loadListeningPart(state.listenPart);
     if (state.currentView === "reading") loadReadingPart(state.readPart);
@@ -808,45 +902,183 @@
 
   const LETTERS = ["A", "B", "C", "D"];
 
-  function renderMcqOptions(uid, options, viOptions, correctIdx, explainHtml, hideUntilAnswered, extraViBox) {
+  function getScopeKey(setId, skill, partCode) {
+    return `${setId}_${skill}_${partCode}`;
+  }
+
+  function getPartQuestionsList(curSet, skill, partCode) {
+    const pData = curSet?.[skill]?.[partCode];
+    if (!pData) return [];
+    const list = [];
+    if (skill === "listening" && (partCode === "P1" || partCode === "P2")) {
+      (pData.items || []).forEach((it) => {
+        const uid = `${curSet.id}_${it.id}`;
+        list.push({ uid, no: it.no, answer: it.answer, cardId: `card_${uid}` });
+      });
+    } else if (skill === "reading" && partCode === "P5") {
+      (pData.items || []).forEach((it) => {
+        const uid = `${curSet.id}_R5_${it.no}`;
+        list.push({ uid, no: it.no, answer: it.answer, cardId: `card_${uid}` });
+      });
+    } else {
+      (pData.sets || []).forEach((st) => {
+        (st.questions || []).forEach((qObj) => {
+          const uid = `${curSet.id}_${st.id}_${qObj.no}`;
+          list.push({ uid, no: qObj.no, answer: qObj.answer, cardId: `subq_${uid}` });
+        });
+      });
+    }
+    return list;
+  }
+
+  function renderExamStatusBanner(curSet, skill, partCode, isBottom) {
+    const qList = getPartQuestionsList(curSet, skill, partCode);
+    if (!qList.length) return "";
+    const scopeKey = getScopeKey(curSet.id, skill, partCode);
+    const isSubmitted = Boolean(state.submittedParts && state.submittedParts[scopeKey]);
+
+    let done = 0;
+    let correct = 0;
+    const missingNos = [];
+    qList.forEach((q) => {
+      if (typeof state.answers[q.uid] === "number") {
+        done++;
+        if (state.answers[q.uid] === q.answer) correct++;
+      } else {
+        missingNos.push(q.no);
+      }
+    });
+
+    if (!isSubmitted) {
+      const remText = missingNos.length
+        ? `Còn ${missingNos.length} câu chưa chọn (${missingNos.slice(0, 10).join(", ")}${missingNos.length > 10 ? "..." : ""})`
+        : "Đã chọn đủ tất cả các câu!";
+      return `<div class="exam-submit-card">
+        <div>
+          <div style="font-weight:800; font-size:15px; color:#0f172a;">📝 Tiến độ làm đề: Đã chọn <span style="color:#9f1239;">${done} / ${qList.length}</span> câu</div>
+          <div style="font-size:13px; color:var(--text-muted); margin-top:2px;">${remText} — <em>Làm xong hết đề (hoặc bấm Nộp bài) hệ thống mới mở đáp án &amp; giải thích chi tiết.</em></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-accent" onclick="app.submitPartTest('${skill}', '${partCode}')">✅ Nộp bài &amp; Xem đáp án</button>
+          ${done > 0 ? `<button class="btn-outline btn-sm" onclick="app.resetPartTest('${skill}', '${partCode}')">🔄 Chọn lại từ đầu</button>` : ""}
+        </div>
+      </div>`;
+    }
+
+    const pct = Math.round((correct / qList.length) * 100);
+    const score10 = ((correct / qList.length) * 10).toFixed(1).replace(/\.0$/, "");
+    const chipsHtml = !isBottom ? `<div class="exam-q-nav">${qList.map((q) => {
+      const ok = state.answers[q.uid] === q.answer;
+      return `<button class="exam-q-chip ${ok ? "ok" : "bad"}" onclick="app.jumpToQuestionCard('${q.cardId}')">Câu ${q.no} ${ok ? "✅" : "❌"}</button>`;
+    }).join("")}</div>` : "";
+
+    return `<div class="exam-result-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; font-size:16px; color:#14532d;">🎯 Kết quả đề này: Đúng ${correct} / ${qList.length} câu (${pct}% • ${score10}/10 điểm)</div>
+          <div style="font-size:13.5px; color:var(--text-body); margin-top:3px;">Toàn bộ đáp án đúng, dịch nghĩa và giải thích chi tiết đã được mở bên dưới.</div>
+        </div>
+        <button class="btn-primary" onclick="app.resetPartTest('${skill}', '${partCode}')">🔄 Làm lại đề này</button>
+      </div>
+      ${chipsHtml}
+    </div>`;
+  }
+
+  function jumpToQuestionCard(cardId) {
+    const el = document.getElementById(cardId);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function submitPartTest(skill, partCode) {
+    const curSet = skill === "listening" ? getCurrentListeningSet(partCode) : getCurrentSet();
+    if (!curSet) return;
+    const qList = getPartQuestionsList(curSet, skill, partCode);
+    const done = qList.filter((q) => typeof state.answers[q.uid] === "number").length;
+    if (done < qList.length) {
+      if (!confirm(`Bạn mới chọn ${done}/${qList.length} câu. Bạn có muốn nộp bài ngay để xem toàn bộ đáp án & giải thích không?`)) {
+        return;
+      }
+    }
+    const scopeKey = getScopeKey(curSet.id, skill, partCode);
+    state.submittedParts = state.submittedParts || {};
+    state.submittedParts[scopeKey] = true;
+    saveState();
+    if (skill === "listening") loadListeningPart(partCode, true);
+    else loadReadingPart(partCode, true);
+    showToast("🎯 Đã nộp bài! Mời bạn xem kết quả và giải thích chi tiết.");
+  }
+
+  function resetPartTest(skill, partCode) {
+    const curSet = skill === "listening" ? getCurrentListeningSet(partCode) : getCurrentSet();
+    if (!curSet) return;
+    const qList = getPartQuestionsList(curSet, skill, partCode);
+    qList.forEach((q) => { delete state.answers[q.uid]; });
+    const scopeKey = getScopeKey(curSet.id, skill, partCode);
+    if (state.submittedParts) delete state.submittedParts[scopeKey];
+    saveState();
+    if (skill === "listening") loadListeningPart(partCode, false);
+    else loadReadingPart(partCode, false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast("🔄 Đã đặt lại đề này để bạn làm mới từ đầu!");
+  }
+
+  function renderMcqOptions(uid, options, viOptions, correctIdx, explainHtml, hideUntilSubmitted, extraViBox, isSubmitted) {
     const chosen = state.answers[uid];
-    const isAnswered = typeof chosen === "number";
+    const hasChosen = typeof chosen === "number";
     const peek = document.getElementById("peekTranscriptToggle")?.checked;
-    const shouldHideText = hideUntilAnswered && !isAnswered && !peek;
+    const onlyAbcdLetters = hideUntilSubmitted && !isSubmitted && !peek;
+
+    // Khi đang làm Part 1 & Part 2: CHỈ hiển thị gọn 4 nút A, B, C, D (hoặc A, B, C) không có dòng chữ thừa
+    if (onlyAbcdLetters) {
+      const abcdHtml = options.map((_optText, idx) => {
+        const letter = LETTERS[idx];
+        const optTag = `${uid}_opt_${idx}`;
+        const isSpeakingNow = currentHighlightTag === optTag ? " speaking-now" : "";
+        const selCls = hasChosen && chosen === idx ? " selected" : "";
+        return `<div class="mcq-abcd-cell${isSpeakingNow}" data-audio-tag="${optTag}">
+          <button class="mcq-opt mcq-abcd-btn${selCls}" onclick="app.selectMcq('${uid}', ${idx})">${letter}</button>
+        </div>`;
+      }).join("");
+      return `<div class="mcq-abcd-grid">${abcdHtml}</div>`;
+    }
 
     const rowsHtml = options.map((optText, idx) => {
       const letter = LETTERS[idx];
       const optTag = `${uid}_opt_${idx}`;
       const isSpeakingNow = currentHighlightTag === optTag ? " speaking-now" : "";
       let cls = "mcq-opt";
-      if (isAnswered) {
+      if (isSubmitted) {
         if (idx === correctIdx) cls += " correct";
-        else if (idx === chosen) cls += " wrong";
+        else if (hasChosen && idx === chosen) cls += " wrong";
+      } else if (hasChosen && idx === chosen) {
+        cls += " selected";
       }
-      const speakingBadge = `<span class="speaking-pill">🔊 Đang đọc (${letter})</span>`;
-      const labelHtml = shouldHideText
-        ? `<span><strong>(${letter})</strong> <i>Nghe Audio đọc chữ (${letter}) rồi bấm chọn</i>${speakingBadge}</span>`
-        : `<span><strong>(${letter})</strong> ${escapeHtml(optText)}${speakingBadge}</span>` +
-          (isAnswered && viOptions && viOptions[idx] ? `<span class="mcq-vi-sub">↳ ${escapeHtml(viOptions[idx])}</span>` : "");
+      const speakingBadge = `<span class="speaking-pill">🔊 (${letter})</span>`;
+      const labelHtml = `<span><strong>(${letter})</strong> ${escapeHtml(optText)}${speakingBadge}</span>` +
+        (isSubmitted && viOptions && viOptions[idx] ? `<span class="mcq-vi-sub">↳ ${escapeHtml(viOptions[idx])}</span>` : "");
 
-      const miniAudioBtn = (!shouldHideText || isAnswered)
-        ? `<button class="btn-audio-mini" title="Nghe riêng phương án (${letter})" data-letter="${letter}" data-say="${escapeHtml(optText)}" onclick="app.speakDataAttr(this)">🔊 (${letter})</button>`
+      const miniAudioBtn = isSubmitted || peek
+        ? `<button class="btn-audio-mini" title="Nghe phương án (${letter})" data-letter="${letter}" data-say="${escapeHtml(optText)}" onclick="app.speakDataAttr(this)">🔊 (${letter})</button>`
         : "";
 
       return `<div class="mcq-row${isSpeakingNow}" data-audio-tag="${optTag}">
-        <button class="${cls}" ${isAnswered ? "disabled" : ""} onclick="app.selectMcq('${uid}', ${idx})">${labelHtml}</button>
+        <button class="${cls}" ${isSubmitted ? "disabled" : ""} onclick="app.selectMcq('${uid}', ${idx})">${labelHtml}</button>
         ${miniAudioBtn}
       </div>`;
     }).join("");
 
-    const afterHtml = isAnswered ? `
+    let statusTitle = "";
+    if (isSubmitted) {
+      if (!hasChosen) statusTitle = `⚪ Chưa chọn đáp án (Đáp án đúng là ${LETTERS[correctIdx]})`;
+      else if (chosen === correctIdx) statusTitle = `✅ Chính xác! (Bạn chọn ${LETTERS[chosen]})`;
+      else statusTitle = `❌ Chưa đúng (Bạn chọn ${LETTERS[chosen]} — Đáp án đúng là ${LETTERS[correctIdx]})`;
+    }
+
+    const afterHtml = isSubmitted ? `
       ${extraViBox ? `<div class="vi-trans-box"><strong>🇻🇳 Dịch nghĩa:</strong> ${extraViBox}</div>` : ""}
       <div class="explain-box">
-        <strong>${chosen === correctIdx ? "✅ Chính xác!" : `❌ Chưa đúng (Đáp án đúng là ${LETTERS[correctIdx]})`} — Giải thích chi tiết:</strong><br/>
+        <strong>${statusTitle} — Giải thích chi tiết:</strong><br/>
         ${explainHtml}
-        <div style="margin-top:8px;">
-          <button class="btn-outline btn-sm" onclick="app.retryMcq('${uid}')">↺ Làm lại câu này</button>
-        </div>
       </div>
     ` : "";
 
@@ -855,6 +1087,25 @@
 
   function selectMcq(uid, chosenIdx) {
     state.answers[uid] = chosenIdx;
+    state.submittedParts = state.submittedParts || {};
+
+    // Kiểm tra nếu người học vừa chọn xong câu cuối cùng của đề đang mở → tự động nộp & mở toàn bộ đáp án + giải thích!
+    const skill = state.currentView === "listening" ? "listening" : state.currentView === "reading" ? "reading" : "";
+    if (skill) {
+      const partCode = skill === "listening" ? state.listenPart : state.readPart;
+      const curSet = skill === "listening" ? getCurrentListeningSet(partCode) : getCurrentSet();
+      if (curSet) {
+        const scopeKey = getScopeKey(curSet.id, skill, partCode);
+        if (!state.submittedParts[scopeKey]) {
+          const qList = getPartQuestionsList(curSet, skill, partCode);
+          if (qList.length > 0 && qList.every((q) => typeof state.answers[q.uid] === "number")) {
+            state.submittedParts[scopeKey] = true;
+            showToast("🎉 Bạn đã hoàn thành đủ tất cả câu của đề! Đã mở đáp án & giải thích chi tiết.");
+          }
+        }
+      }
+    }
+
     saveState();
     if (state.currentView === "listening") loadListeningPart(state.listenPart, true);
     if (state.currentView === "reading") loadReadingPart(state.readPart, true);
@@ -872,13 +1123,14 @@
     const role = btnEl.getAttribute("data-role") || "N";
     const letter = btnEl.getAttribute("data-letter") || "";
     if (!txt) return;
+    const btnId = ensureButtonTrackable(btnEl);
     if (letter) {
-      playSegments("__single__", [
+      playSegments(btnId, [
         { text: letter + ".", role, pauseMs: 180, label: `Đang đọc phương án (${letter})` },
         { text: txt, role, pauseMs: 0, label: `Đang đọc phương án (${letter})` }
-      ], true);
+      ], false);
     } else {
-      speakSingleText(txt, role);
+      playSegments(btnId, [{ text: txt, role, pauseMs: 0, label: "Đang phát Audio tiếng Anh" }], false);
     }
   }
 
@@ -1055,7 +1307,7 @@
       if (guideEl) guideEl.innerHTML = renderPartSampleBanner(partCode, null, false);
       container.innerHTML = `<div class="q-card" style="text-align:center; padding:28px;">
         <h3 style="margin-bottom:8px;">Bộ đề đang chọn chưa có phần ${partCode}</h3>
-        <p style="color:var(--text-muted); margin-bottom:14px;">Bạn hãy bấm chọn bộ đề Full Listening bên dưới để luyện ngay ${partCode} kèm ảnh HD và Audio chuẩn ETS:</p>
+        <p style="color:var(--text-muted); margin-bottom:14px;">Bạn hãy chọn bộ đề Full Listening bên dưới để luyện ngay ${partCode} kèm ảnh HD và Audio chuẩn ETS:</p>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
           <button class="btn-primary" onclick="app.switchEtsSet('ets2024_t1')">🎧 Mở Đề 1: ETS 2024 – Test 1 (Đủ P1–P4)</button>
           <button class="btn-outline" onclick="app.switchEtsSet('ets2024_t2')">🎧 Mở Đề 2: ETS 2024 – Test 2 (Đủ P1–P4)</button>
@@ -1065,16 +1317,21 @@
       return;
     }
 
+    const scopeKey = getScopeKey(curSet.id, "listening", partCode);
+    const isSubmitted = Boolean(state.submittedParts && state.submittedParts[scopeKey]);
+    const peek = document.getElementById("peekTranscriptToggle")?.checked;
+
     if (guideEl) {
       guideEl.className = "";
-      guideEl.innerHTML = renderPartSampleBanner(partCode, pData, true);
+      guideEl.innerHTML = renderPartSampleBanner(partCode, pData, true) + renderExamStatusBanner(curSet, "listening", partCode, false);
     }
 
+    let cardsHtml = "";
     if (partCode === "P1") {
-      container.innerHTML = pData.items.map((it) => {
+      cardsHtml = pData.items.map((it) => {
         const uid = `${curSet.id}_${it.id}`;
         const abtn = `abtn_${uid}`;
-        const playLabel = `▶ Bấm để nghe Câu ${it.no} (Đọc rõ A, B, C, D)`;
+        const playLabel = `▶ Bấm để nghe Câu ${it.no}`;
         return `<div class="q-card" id="card_${uid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${it.no} • Part 1</span>
@@ -1086,37 +1343,35 @@
           </div>
           <div class="audio-bar">
             <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${playLabel}" onclick="app.playListeningItem('P1', '${it.id}', false)">${playLabel}</button>
-            <button class="btn-audio-replay" onclick="app.playListeningItem('P1', '${it.id}', true)">🔁 Nghe lại từ đầu</button>
+            <button class="btn-audio-replay" onclick="app.playListeningItem('P1', '${it.id}', true)">🔁 Nghe lại</button>
           </div>
-          ${renderMcqOptions(uid, it.options, it.viOptions, it.answer, it.explain, true, "")}
+          ${renderMcqOptions(uid, it.options, it.viOptions, it.answer, it.explain, true, "", isSubmitted)}
         </div>`;
       }).join("");
     } else if (partCode === "P2") {
-      container.innerHTML = pData.items.map((it) => {
+      cardsHtml = pData.items.map((it) => {
         const uid = `${curSet.id}_${it.id}`;
-        const isAnswered = typeof state.answers[uid] === "number";
-        const peek = document.getElementById("peekTranscriptToggle")?.checked;
         const abtn = `abtn_${uid}`;
-        const playLabel = `▶ Bấm để nghe Câu ${it.no} (Hỏi + Đọc rõ A, B, C)`;
-        const qDisplay = (isAnswered || peek)
+        const playLabel = `▶ Bấm để nghe Câu ${it.no}`;
+        const qDisplay = (isSubmitted || peek)
           ? `<div class="q-stem">Câu hỏi: "${escapeHtml(it.q)}" ${it.viQ ? `<div class="mcq-vi-sub">↳ ${escapeHtml(it.viQ)}</div>` : ""}</div>`
-          : `<div class="q-stem" style="color:var(--text-muted); font-weight:600;">🎧 Câu hỏi &amp; 3 phương án được ẩn chữ như đề thi thật — Audio sẽ đọc rõ Câu hỏi rồi đến <strong>(A)</strong>, <strong>(B)</strong>, <strong>(C)</strong>!</div>`;
+          : "";
         return `<div class="q-card" id="card_${uid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${it.no} • Part 2</span>
-            <span class="pill-gray">Question – Response (3 lựa chọn A–C)</span>
+            <span class="pill-gray">3 lựa chọn A – B – C</span>
           </div>
           <div class="audio-bar">
             <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${playLabel}" onclick="app.playListeningItem('P2', '${it.id}', false)">${playLabel}</button>
-            <button class="btn-audio-replay" onclick="app.playListeningItem('P2', '${it.id}', true)">🔁 Nghe lại từ đầu</button>
-            ${(isAnswered || peek) ? `<button class="btn-audio-mini" data-say="${escapeHtml(it.q)}" onclick="app.speakDataAttr(this)">🔊 Nghe riêng câu hỏi</button>` : ""}
+            <button class="btn-audio-replay" onclick="app.playListeningItem('P2', '${it.id}', true)">🔁 Nghe lại</button>
+            ${(isSubmitted || peek) ? `<button class="btn-audio-mini" data-say="${escapeHtml(it.q)}" onclick="app.speakDataAttr(this)">🔊 Nghe câu hỏi</button>` : ""}
           </div>
           ${qDisplay}
-          ${renderMcqOptions(uid, it.options, it.viOptions, it.answer, it.explain, true, "")}
+          ${renderMcqOptions(uid, it.options, it.viOptions, it.answer, it.explain, true, "", isSubmitted)}
         </div>`;
       }).join("");
     } else {
-      container.innerHTML = pData.sets.map((st) => {
+      cardsHtml = pData.sets.map((st) => {
         const setUid = `${curSet.id}_${st.id}`;
         const abtn = `abtn_${setUid}`;
         const kindLabel = partCode === "P3" ? "Hội thoại" : "Bài nói";
@@ -1148,11 +1403,17 @@
 
         const qsHtml = st.questions.map((qObj) => {
           const uid = `${curSet.id}_${st.id}_${qObj.no}`;
-          return `<div class="sub-q-block" data-audio-tag="${uid}">
+          return `<div class="sub-q-block" id="subq_${uid}" data-audio-tag="${uid}">
             <div class="q-stem">${qObj.no}. ${escapeHtml(qObj.q)} <button class="btn-audio-mini" style="margin-left:6px;" title="Nghe câu hỏi ${qObj.no}" data-say="Number ${qObj.no}. ${escapeHtml(qObj.q)}" onclick="app.speakDataAttr(this)">🔊</button></div>
-            ${renderMcqOptions(uid, qObj.options, null, qObj.answer, qObj.explain, false, "")}
+            ${renderMcqOptions(uid, qObj.options, null, qObj.answer, qObj.explain, false, "", isSubmitted)}
           </div>`;
         }).join('<hr class="sub-q-divider" />');
+
+        const transcriptSection = (isSubmitted || peek) ? `
+          <details class="transcript-box" open>
+            <summary>📜 Lời thoại Audio (Transcript) &amp; Dịch song ngữ Câu ${st.range}</summary>
+            <div style="margin-top:10px;">${scriptHtml}</div>
+          </details>` : "";
 
         return `<div class="q-card" id="card_${setUid}">
           <div class="q-header">
@@ -1162,17 +1423,15 @@
           ${graphicBlock}
           <div class="audio-bar">
             <button class="btn-audio-main" data-abtn="${abtn}" data-orig-label="${playLabel}" onclick="app.playListeningSet('${partCode}', '${st.id}', false)">${playLabel}</button>
-            <button class="btn-audio-replay" onclick="app.playListeningSet('${partCode}', '${st.id}', true)">🔁 Nghe lại từ đầu</button>
-            <span class="audio-hint-text">${partCode === "P3" ? "Phân vai Nam & Nữ đa giọng Mỹ/Anh/Úc chuẩn ETS" : "Giọng đọc thông báo chuẩn phòng thi ETS"}</span>
+            <button class="btn-audio-replay" onclick="app.playListeningSet('${partCode}', '${st.id}', true)">🔁 Nghe lại</button>
           </div>
           ${qsHtml}
-          <details class="transcript-box">
-            <summary>📜 Bấm để xem Lời thoại Audio (Transcript) &amp; Dịch song ngữ Câu ${st.range}</summary>
-            <div style="margin-top:10px;">${scriptHtml}</div>
-          </details>
+          ${transcriptSection}
         </div>`;
       }).join("");
     }
+
+    container.innerHTML = cardsHtml + renderExamStatusBanner(curSet, "listening", partCode, true);
 
     if (activeAudioBtnId) {
       const mode = cloudAudioEl && cloudAudioEl.paused ? "paused" : "playing";
@@ -1406,7 +1665,7 @@
       }
       const cur = queue[qIdx++];
       if (qIdx < queue.length) {
-        fetchCloudMp3Bundle(queue[qIdx].segs).catch(() => {});
+        prefetchSegmentsAudio(queue[qIdx].segs);
       }
       const cardEl = document.getElementById(cur.cardId);
       if (cardEl) {
@@ -1419,7 +1678,7 @@
     runNext();
   }
 
-  // ===== READING (PART 5 – PART 7) =====
+  // ===== READING (PART 5 – PART 7 • LÀM XONG ĐỀ MỚI HIỆN ĐÁP ÁN & GIẢI THÍCH) =====
   function loadReadingPart(partCode, preserveScroll) {
     state.readPart = partCode;
     document.querySelectorAll("#readingPartTabs .part-tab").forEach((b) => {
@@ -1427,41 +1686,64 @@
     });
 
     const curSet = getCurrentSet();
-    const pData = curSet.reading[partCode];
+    const pData = curSet?.reading?.[partCode];
     const guideEl = document.getElementById("readingGuideBox");
     const container = document.getElementById("readingContainer");
-    if (!pData || !container) return;
+    if (!container) return;
+
+    if (!pData) {
+      if (guideEl) guideEl.innerHTML = "";
+      container.innerHTML = `<div class="q-card" style="text-align:center; padding:28px;">
+        <h3 style="margin-bottom:8px;">Bộ đề đang chọn chưa có phần ${partCode}</h3>
+        <p style="color:var(--text-muted); margin-bottom:14px;">Bộ đề này chuyên sâu 30 câu gốc Part 5. Để luyện thêm ${partCode}, bạn có thể bấm sang Part 5 hoặc mở các bộ đề Full Reading bên dưới:</p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="app.loadReadingPart('P5')">📖 Làm 30 câu Part 5 của đề này</button>
+          <button class="btn-outline" onclick="app.switchEtsSet('ets2024_t1')">📖 Mở ETS 2024 – Test 1 (Đủ P5–P7)</button>
+          <button class="btn-outline" onclick="app.switchEtsSet('ets2020_t1')">📖 Mở ETS 2020 – Test 1 (Đủ P5–P7)</button>
+        </div>
+      </div>`;
+      return;
+    }
+
+    const scopeKey = getScopeKey(curSet.id, "reading", partCode);
+    const isSubmitted = Boolean(state.submittedParts && state.submittedParts[scopeKey]);
 
     if (guideEl) {
-      guideEl.innerHTML = `<strong>📌 ${escapeHtml(pData.title)}</strong><br/>${escapeHtml(pData.guide)}`;
+      guideEl.className = "";
+      guideEl.innerHTML = `<div class="guide-banner"><strong>📌 ${escapeHtml(pData.title)}</strong><br/>${escapeHtml(pData.guide)}</div>` +
+        renderExamStatusBanner(curSet, "reading", partCode, false);
     }
 
     let partTotal = 0;
+    let partDone = 0;
     let partCorrect = 0;
+    let cardsHtml = "";
 
     if (partCode === "P5") {
-      container.innerHTML = pData.items.map((it) => {
+      cardsHtml = pData.items.map((it) => {
         const uid = `${curSet.id}_R5_${it.no}`;
         partTotal++;
+        if (typeof state.answers[uid] === "number") partDone++;
         if (state.answers[uid] === it.answer) partCorrect++;
-        return `<div class="q-card">
+        return `<div class="q-card" id="card_${uid}">
           <div class="q-header">
             <span class="q-num-badge">Câu ${it.no} • Part 5</span>
-            <span class="pill-blue">${escapeHtml(it.tag || "Ngữ pháp & Từ vựng ETS")}</span>
+            <span class="pill-blue">${isSubmitted ? escapeHtml(it.tag || "Ngữ pháp & Từ vựng ETS") : escapeHtml(curSet.badge)}</span>
           </div>
           <div class="q-stem">${it.no}. ${escapeHtml(it.q)}</div>
-          ${renderMcqOptions(uid, it.options, null, it.answer, it.explain, false, it.vi ? escapeHtml(it.vi) : "")}
+          ${renderMcqOptions(uid, it.options, null, it.answer, it.explain, false, it.vi ? escapeHtml(it.vi) : "", isSubmitted)}
         </div>`;
       }).join("");
     } else {
-      container.innerHTML = pData.sets.map((st) => {
+      cardsHtml = pData.sets.map((st) => {
         const qsHtml = st.questions.map((qObj) => {
           const uid = `${curSet.id}_${st.id}_${qObj.no}`;
           partTotal++;
+          if (typeof state.answers[uid] === "number") partDone++;
           if (state.answers[uid] === qObj.answer) partCorrect++;
-          return `<div class="sub-q-block">
+          return `<div class="sub-q-block" id="subq_${uid}">
             <div class="q-stem">${qObj.no}. ${escapeHtml(qObj.q)}</div>
-            ${renderMcqOptions(uid, qObj.options, null, qObj.answer, qObj.explain, false, "")}
+            ${renderMcqOptions(uid, qObj.options, null, qObj.answer, qObj.explain, false, "", isSubmitted)}
           </div>`;
         }).join('<hr class="sub-q-divider" />');
 
@@ -1471,15 +1753,19 @@
             <span class="pill-blue">${escapeHtml(st.type || "Reading Passage")}</span>
           </div>
           <div class="doc-box">${st.passage}</div>
-          ${st.viPassage ? `<details class="transcript-box" style="margin-bottom:14px;"><summary>🇻🇳 Bấm xem bản dịch Tiếng Việt toàn bài đọc (Câu ${st.range})</summary><div style="margin-top:8px; color:var(--text-body);">${escapeHtml(st.viPassage)}</div></details>` : ""}
+          ${(isSubmitted && st.viPassage) ? `<details class="transcript-box" open style="margin-bottom:14px;"><summary>🇻🇳 Bản dịch Tiếng Việt toàn bài đọc (Câu ${st.range})</summary><div style="margin-top:8px; color:var(--text-body);">${escapeHtml(st.viPassage)}</div></details>` : ""}
           ${qsHtml}
         </div>`;
       }).join("");
     }
 
+    container.innerHTML = cardsHtml + renderExamStatusBanner(curSet, "reading", partCode, true);
+
     const scoreEl = document.getElementById("readingPartScore");
     if (scoreEl) {
-      scoreEl.textContent = `Đúng: ${partCorrect} / ${partTotal} câu trong phần này`;
+      scoreEl.textContent = isSubmitted
+        ? `Kết quả: Đúng ${partCorrect} / ${partTotal} câu`
+        : `Đã chọn: ${partDone} / ${partTotal} câu`;
     }
   }
 
@@ -1523,7 +1809,35 @@
     if (btn) btn.textContent = "▶ Bắt đầu bấm giờ";
   }
 
-  // ===== SPEAKING (ĐỦ 11 CÂU CHIA 5 PHẦN CHUẨN IIG) =====
+  // ===== SPEAKING (ĐỦ 11 CÂU CHIA 5 PHẦN CHUẨN IIG • TRÌNH BÀY SẠCH THOÁNG DỄ ĐỌC) =====
+  function formatCleanSpeakingPassage(rawText) {
+    const sents = String(rawText || "").match(/[^.!?]+[.!?]+/g) || [String(rawText || "")];
+    return `<div class="spk-clean-passage">${sents.map((s) => `<p class="spk-clean-sent">${escapeHtml(s.trim())}</p>`).join("")}</div>`;
+  }
+
+  function formatSpeakingIntonationGuide(markedText) {
+    if (!markedText) return "";
+    // Tách theo từng câu (dấu chấm kết câu) rồi tách các cụm ngắt nghỉ "/" thành các thẻ chip gọn gàng, cực kỳ dễ nhìn
+    const rawChunks = String(markedText).split(/\s*\/\s*/).map((c) => c.trim()).filter(Boolean);
+    const sentences = [];
+    let cur = [];
+    rawChunks.forEach((chunk) => {
+      cur.push(chunk);
+      if (/[.!?](\s*<\/b>)?(\s*[↘↗])?[.!?]?$/.test(chunk) || chunk.endsWith(".")) {
+        sentences.push(cur);
+        cur = [];
+      }
+    });
+    if (cur.length) sentences.push(cur);
+
+    return sentences.map((phrases, idx) => `
+      <div class="spk-sent-row">
+        <span class="spk-sent-idx">Câu ${idx + 1}</span>
+        ${phrases.map((p) => `<span class="spk-phrase-chip">${p}</span>`).join("")}
+      </div>
+    `).join("");
+  }
+
   function renderSpeakingView() {
     const groups = (window.SW_DATA && window.SW_DATA.speaking) || [];
     const tabsEl = document.getElementById("speakingTabs");
@@ -1552,18 +1866,29 @@
           <div class="zoom-caption">🔍 Bấm vào tranh để phóng to rõ nét</div>
         </div>` : ""}
 
-        ${it.markedText ? `
-          <div class="doc-box" style="font-size:15.5px;">${it.markedText}</div>
+        ${it.rawText ? `
+          ${formatCleanSpeakingPassage(it.rawText)}
           <div class="audio-bar">
-            <button class="btn-audio-main" data-say="${escapeHtml(it.rawText)}" onclick="app.speakDataAttr(this)">🔊 Bấm nghe giọng đọc mẫu chuẩn</button>
+            <button class="btn-audio-main" data-abtn="abtn_spk_raw_${uid}" data-orig-label="🔊 Bấm nghe giọng đọc mẫu chuẩn" data-say="${escapeHtml(it.rawText)}" data-role="W" onclick="app.speakDataAttr(this)">🔊 Bấm nghe giọng đọc mẫu chuẩn</button>
           </div>
-          <div class="vi-trans-box"><strong>🇻🇳 Nghĩa đoạn văn:</strong> ${escapeHtml(it.viText)}</div>
-          ${it.ipaNotes ? `<div class="explain-box"><strong>🎯 Từ cần chú ý trọng âm & âm cuối:</strong><br/>• ${it.ipaNotes.map(escapeHtml).join("<br/>• ")}</div>` : ""}
+          ${it.markedText ? `
+            <details class="spk-intonation-card" open>
+              <summary>🗣️ Gợi ý tách cụm ngắt nghỉ &amp; ngữ điệu (↗ lên giọng • ↘ xuống giọng)</summary>
+              <div style="margin-top:8px;">${formatSpeakingIntonationGuide(it.markedText)}</div>
+            </details>
+          ` : ""}
+          ${it.ipaNotes ? `
+            <div style="margin:10px 0;">
+              <strong style="font-size:13.5px; color:#92400e;">🎯 Từ cần chú ý trọng âm &amp; âm cuối:</strong>
+              <div class="spk-ipa-grid">${it.ipaNotes.map((n) => `<span class="spk-ipa-chip">${escapeHtml(n)}</span>`).join("")}</div>
+            </div>
+          ` : ""}
+          <div class="vi-trans-box"><strong>🇻🇳 Bản dịch đoạn văn:</strong> ${escapeHtml(it.viText)}</div>
         ` : ""}
 
         ${it.promptEn ? `
           <div class="audio-bar">
-            <button class="btn-audio-main" data-say="${escapeHtml(it.promptEn)}" onclick="app.speakDataAttr(this)">▶ Bấm nghe câu hỏi (${escapeHtml(it.no)})</button>
+            <button class="btn-audio-main" data-abtn="abtn_spk_prm_${uid}" data-orig-label="▶ Bấm nghe câu hỏi (${escapeHtml(it.no)})" data-say="${escapeHtml(it.promptEn)}" data-role="M" onclick="app.speakDataAttr(this)">▶ Bấm nghe câu hỏi (${escapeHtml(it.no)})</button>
             ${it.hidePromptByDefault ? `<button class="btn-outline btn-sm" onclick="document.getElementById('prm_${uid}').classList.toggle('hidden')">👁️ Hiện / Ẩn chữ câu hỏi</button>` : ""}
           </div>
           <div id="prm_${uid}" class="${it.hidePromptByDefault ? "hidden" : ""}">
@@ -1584,10 +1909,10 @@
 
         ${it.sampleEn ? `
           <details class="transcript-box">
-            <summary>🌟 Xem Bài nói mẫu đạt Band 180–200 & Bấm nghe mẫu (${escapeHtml(it.no)})</summary>
+            <summary>🌟 Xem Bài nói mẫu đạt Band 180–200 &amp; Bấm nghe mẫu (${escapeHtml(it.no)})</summary>
             <div style="margin-top:10px;">
-              <button class="btn-audio-main btn-sm" style="margin-bottom:10px;" data-say="${escapeHtml(it.sampleEn)}" onclick="app.speakDataAttr(this)">🔊 Nghe bài nói mẫu</button>
-              <p style="margin:0 0 8px; font-weight:600;">${escapeHtml(it.sampleEn)}</p>
+              <button class="btn-audio-main btn-sm" style="margin-bottom:10px;" data-abtn="abtn_spk_smp_${uid}" data-orig-label="🔊 Nghe bài nói mẫu" data-say="${escapeHtml(it.sampleEn)}" data-role="W" onclick="app.speakDataAttr(this)">🔊 Nghe bài nói mẫu</button>
+              <p style="margin:0 0 8px; font-weight:600; line-height:1.75;">${escapeHtml(it.sampleEn)}</p>
               <div class="mcq-vi-sub"><strong>Dịch mẫu:</strong> ${escapeHtml(it.sampleVi)}</div>
             </div>
           </details>
@@ -1976,14 +2301,14 @@
     nextFlashcard();
   }
 
-  function speakCurrentFlashcard() {
+  function speakCurrentFlashcard(btnEl) {
     if (!filteredVocab.length) return;
-    speakSingleText(filteredVocab[fcIndex].word, "W");
+    speakSingleText(filteredVocab[fcIndex].word, "W", btnEl);
   }
 
-  function speakFlashcardExample() {
+  function speakFlashcardExample(btnEl) {
     if (!filteredVocab.length) return;
-    speakSingleText(filteredVocab[fcIndex].exEn, "M");
+    speakSingleText(filteredVocab[fcIndex].exEn, "M", btnEl);
   }
 
   function jumpToFlashcard(wordId) {
@@ -2005,9 +2330,12 @@
     grid.innerHTML = list.map((v) => {
       const isLearned = !!state.learnedWords[v.id];
       return `<div class="vq-item ${isLearned ? "learned" : ""}" onclick="app.jumpToFlashcard('${v.id}')">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
           <strong>${escapeHtml(v.word)}</strong>
-          <span class="pill-gray" style="font-size:11px;">${escapeHtml(v.part)}</span>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button class="btn-audio-mini" title="Nghe phát âm" data-say="${escapeHtml(v.word)}" data-role="W" onclick="event.stopPropagation(); app.speakDataAttr(this)">🔊</button>
+            <span class="pill-gray" style="font-size:11px;">${escapeHtml(v.part)}</span>
+          </div>
         </div>
         <div style="font-size:13px; color:var(--text-muted); margin-top:2px;">${escapeHtml(v.meaning)}</div>
       </div>`;
@@ -2062,7 +2390,7 @@
       bigTitle: "LISTENING", bigSub: "Part 1 – Part 4 • Ảnh HD",
       title: "Luyện đề Nghe TOEIC (P1–P4) – Có nút nghe & Ảnh sắc nét",
       meta: "14 bộ đề ETS • Audio phân vai Nam/Nữ • Dịch & giải thích bẫy",
-      badge: "AUDIO", action: () => { syllabusFilter = "LISTEN"; navigate("syllabus"); }
+      badge: "AUDIO", action: () => navigate("listening")
     },
     {
       id: "c_read", category: "2skills", bannerClass: "b-indigo",
@@ -2070,7 +2398,7 @@
       bigTitle: "READING", bigSub: "1.350 câu Part 5 • Đủ P6 & P7",
       title: "Luyện thi TOEIC Đọc hiểu (P5–P7) mục tiêu 700–850+",
       meta: "Đủ 5 năm: ETS 2024 • 2023 • 2022 • 2021 • 2020 (Giải chi tiết)",
-      badge: "1.350+ CÂU", action: () => { syllabusFilter = "READ"; navigate("syllabus"); }
+      badge: "1.350+ CÂU", action: () => navigate("reading")
     },
     {
       id: "c_vocab", category: "2skills", bannerClass: "b-green",
@@ -2338,11 +2666,22 @@
   }
 
   function onGlobalSearch(val) {
-    syllabusSearch = String(val || "");
-    if (syllabusSearch.trim().length > 0 && state.currentView !== "syllabus") {
-      navigate("syllabus");
-    } else if (state.currentView === "syllabus") {
-      renderSyllabus();
+    const q = String(val || "").trim().toLowerCase();
+    if (!q) return;
+    if (q.includes("part 1") || q === "p1") { state.listenPart = "P1"; navigate("listening"); return; }
+    if (q.includes("part 2") || q === "p2") { state.listenPart = "P2"; navigate("listening"); return; }
+    if (q.includes("part 3") || q === "p3") { state.listenPart = "P3"; navigate("listening"); return; }
+    if (q.includes("part 4") || q === "p4") { state.listenPart = "P4"; navigate("listening"); return; }
+    if (q.includes("part 5") || q === "p5") { state.readPart = "P5"; navigate("reading"); return; }
+    if (q.includes("part 6") || q === "p6") { state.readPart = "P6"; navigate("reading"); return; }
+    if (q.includes("part 7") || q === "p7") { state.readPart = "P7"; navigate("reading"); return; }
+    if (q.includes("speak")) { navigate("speaking"); return; }
+    if (q.includes("writ")) { navigate("writing"); return; }
+    const vocabInp = document.getElementById("vocabSearchInput");
+    if (vocabInp) {
+      vocabInp.value = val;
+      if (state.currentView !== "vocab") navigate("vocab");
+      renderVocabQuickList();
     }
   }
 
@@ -2588,6 +2927,9 @@
     speakDataAttr,
     selectMcq,
     retryMcq,
+    submitPartTest,
+    resetPartTest,
+    jumpToQuestionCard,
     loadReadingPart,
     toggleReadingTimer,
     resetReadingTimer,

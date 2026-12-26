@@ -2606,3 +2606,211 @@ kbd {
   color: #9f1239;
   font-weight: 700;
 }
+
+/* ===== NÚT CHỌN ĐÁP ÁN GỌN GÀNG A B C D & NỘP BÀI CUỐI ĐỀ ===== */
+.mcq-abcd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.mcq-abcd-cell {
+  display: flex;
+}
+
+.mcq-abcd-btn {
+  width: 100%;
+  justify-content: center !important;
+  text-align: center !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  padding: 12px 10px !important;
+  border-radius: 11px !important;
+  letter-spacing: 0.4px;
+}
+
+.mcq-opt.selected {
+  background: #eff6ff !important;
+  border-color: #2563eb !important;
+  color: #1d4ed8 !important;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.mcq-abcd-cell.speaking-now .mcq-opt {
+  border-color: #9f1239 !important;
+  background: #fff1f2 !important;
+  color: #9f1239 !important;
+  box-shadow: 0 0 0 3px rgba(159, 18, 57, 0.16);
+}
+
+/* Khung tiến độ & nộp bài cuối đề / kết quả tổng kết đề */
+.exam-submit-card {
+  background: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  border-left: 5px solid #9f1239;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.exam-result-card {
+  background: #ffffff;
+  border: 2px solid var(--success);
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin: 16px 0;
+}
+
+.exam-q-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.exam-q-chip {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exam-q-chip.ok {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: #15803d;
+}
+
+.exam-q-chip.bad {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: #b91c1c;
+}
+
+/* ===== TRÌNH BÀY ĐOẠN VĂN SPEAKING CÂU 1-2 RÕ RÀNG, DỄ ĐỌC ===== */
+.spk-clean-passage {
+  background: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 20px 24px;
+  font-size: 17.5px;
+  line-height: 1.95;
+  color: #0f172a;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  margin: 10px 0 12px;
+}
+
+.spk-clean-sent {
+  margin: 0 0 10px;
+}
+.spk-clean-sent:last-child {
+  margin-bottom: 0;
+}
+
+.spk-intonation-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 10px 0;
+}
+
+.spk-intonation-card summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #9f1239;
+  font-size: 14px;
+  user-select: none;
+}
+
+.spk-sent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.spk-sent-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.spk-sent-idx {
+  background: #9f1239;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.spk-phrase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: #1e293b;
+}
+
+.spk-ipa-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.spk-ipa-chip {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Thanh trạng thái Audio nổi toàn trang (Speaking / Writing / Flashcard) */
+.global-audio-pill {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 980;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 9px 14px;
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.global-audio-pill button {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
