@@ -1,15 +1,39 @@
 // Vercel Serverless Function: POST /api/chat
-// Hỗ trợ Vercel AI Gateway (AI_GATEWAY_API_KEY / VERCEL_OIDC_TOKEN),
-// OPENAI_API_KEY, GEMINI_API_KEY — và có fallback thông minh khi chưa gắn key.
+// Trợ lý AI TOEIC cùng mduc — trả lời ngắn gọn, đúng trọng tâm, định dạng sạch đẹp 100%.
+
+import { metric } from "@vercel/functions";
+
+function cleanAiReply(raw) {
+  return String(raw || "")
+    .replace(/\$\\rightarrow\$|\\rightarrow|\$->\$/g, "→")
+    .replace(/\$\\Rightarrow\$|\\Rightarrow|\$=>\$/g, "⇒")
+    .replace(/\$\\neq\$|\\neq/g, "≠")
+    .replace(/\$\\approx\$|\\approx/g, "≈")
+    .replace(/\$([^$\n]{1,40})\$/g, "$1")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/\\_/g, "_")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    return res.end();
+  }
 
   if (req.method !== "POST") {
     res.statusCode = 405;
     return res.end(JSON.stringify({ error: "Method not allowed" }));
   }
+
+  const startedAt = performance.now();
 
   let body = {};
   if (req.body && typeof req.body === "object") {
@@ -24,8 +48,8 @@ export default async function handler(req, res) {
   }
 
   const question = String(body.message || "").trim();
-  const context = String(body.context || "").trim().slice(0, 1500);
-  const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+  const context = String(body.context || "").trim().slice(0, 1200);
+  const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
   if (!question) {
     res.statusCode = 400;
@@ -33,20 +57,24 @@ export default async function handler(req, res) {
   }
 
   const systemPrompt = [
-    "Bạn là 'Trợ lý AI TOEIC cùng mduc' — gia sư luyện thi TOEIC 4 kỹ năng (Listening, Reading, Speaking, Writing) tận tâm, trả lời hoàn toàn bằng tiếng Việt rõ ràng, súc tích, dễ hiểu.",
-    "Khi giải thích câu hỏi trắc nghiệm: (1) Nêu đáp án đúng & lý do ngắn gọn, (2) Phân tích ngữ pháp/từ vựng/collocation cốt lõi, (3) Chỉ ra bẫy ở các đáp án sai nếu có.",
-    context ? `Ngữ cảnh trang/câu người dùng đang xem:\n${context}` : ""
+    "Bạn là 'Trợ lý AI TOEIC cùng mduc' — gia sư TOEIC 4 kỹ năng trả lời bằng tiếng Việt CỰC KỲ NGẮN GỌN, SÚC TÍCH, ĐÚNG TRỌNG TÂM.",
+    "QUY TẮC BẮT BUỘC:\n" +
+    "- Đi thẳng ngay vào câu trả lời ở dòng đầu tiên. KHÔNG chào hỏi rườm rà, KHÔNG dẫn nhập dài dòng, KHÔNG tự ra thêm bài tập thử sức ở cuối trừ khi người học yêu cầu.\n" +
+    "- Độ dài mục tiêu: chỉ 4–8 dòng ngắn gọn (khoảng 70–150 từ). Chỉ viết dài hơn nếu người học yêu cầu viết bài luận/email mẫu.\n" +
+    "- Khi giải câu trắc nghiệm: (1) Chốt đáp án đúng + dịch nhanh 1 câu, (2) Công thức/dấu hiệu nhận biết 3 giây, (3) Bẫy cần tránh (1 dòng).\n" +
+    "- ĐỊNH DẠNG SẠCH: Dùng gạch đầu dòng (- ), chữ đậm (**từ khóa**), mũi tên Unicode (→). TUYỆT ĐỐI KHÔNG dùng LaTeX ($\\rightarrow$), KHÔNG dùng thẻ HTML (<br>), KHÔNG dùng bảng Markdown (|...|), KHÔNG dùng ký tự \\_.",
+    context ? `Ngữ cảnh người học đang mở: ${context}` : ""
   ].filter(Boolean).join("\n\n");
 
   const messages = [
     { role: "system", content: systemPrompt },
     ...history
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-      .map((m) => ({ role: m.role, content: m.content.slice(0, 1200) })),
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 800) })),
     { role: "user", content: question }
   ];
 
-  // 0. Custom OpenAI-compatible provider (e.g. Key4U: https://api.key4u.vn)
+  // 0. Key4U / OpenAI-compatible provider
   const customKey = process.env.KEY4U_API_KEY || process.env.AI_API_KEY;
   if (customKey) {
     const baseUrl = (process.env.AI_BASE_URL || "https://api.key4u.vn").replace(/\/+$/, "");
@@ -59,12 +87,15 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${customKey}`
         },
-        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 2500 })
+        body: JSON.stringify({ model, messages, temperature: 0.25, max_tokens: 900 })
       });
       if (r.ok) {
         const d = await r.json();
-        const reply = d.choices?.[0]?.message?.content;
-        if (reply) {
+        const rawReply = d.choices?.[0]?.message?.content;
+        if (rawReply) {
+          const reply = cleanAiReply(rawReply);
+          metric("ai_chat.replied", 1, { outcome: "success", provider: "key4u" });
+          metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "key4u" });
           res.statusCode = 200;
           return res.end(JSON.stringify({ reply, provider: "key4u", model }));
         }
@@ -74,7 +105,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // 1. Try Vercel AI Gateway (via API key or OIDC token)
+  // 1. Vercel AI Gateway
   const gatewayKey = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
   const gatewayModel = process.env.AI_GATEWAY_MODEL || "openai/gpt-4o-mini";
   if (gatewayKey) {
@@ -85,12 +116,15 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${gatewayKey}`
         },
-        body: JSON.stringify({ model: gatewayModel, messages, temperature: 0.4, max_tokens: 2500 })
+        body: JSON.stringify({ model: gatewayModel, messages, temperature: 0.25, max_tokens: 900 })
       });
       if (r.ok) {
         const d = await r.json();
-        const reply = d.choices?.[0]?.message?.content;
-        if (reply) {
+        const rawReply = d.choices?.[0]?.message?.content;
+        if (rawReply) {
+          const reply = cleanAiReply(rawReply);
+          metric("ai_chat.replied", 1, { outcome: "success", provider: "ai-gateway" });
+          metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "ai-gateway" });
           res.statusCode = 200;
           return res.end(JSON.stringify({ reply, provider: "ai-gateway" }));
         }
@@ -100,7 +134,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2. Fallback: direct OpenAI API if OPENAI_API_KEY is configured
+  // 2. Direct OpenAI API fallback
   if (process.env.OPENAI_API_KEY) {
     try {
       const r = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -109,12 +143,15 @@ export default async function handler(req, res) {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
         },
-        body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.4, max_tokens: 2500 })
+        body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.25, max_tokens: 900 })
       });
       if (r.ok) {
         const d = await r.json();
-        const reply = d.choices?.[0]?.message?.content;
-        if (reply) {
+        const rawReply = d.choices?.[0]?.message?.content;
+        if (rawReply) {
+          const reply = cleanAiReply(rawReply);
+          metric("ai_chat.replied", 1, { outcome: "success", provider: "openai" });
+          metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "openai" });
           res.statusCode = 200;
           return res.end(JSON.stringify({ reply, provider: "openai" }));
         }
@@ -124,7 +161,9 @@ export default async function handler(req, res) {
     }
   }
 
-  // 3. Smart built-in tutor response (works instantly even before setting API keys)
+  // 3. Built-in local TOEIC tutor fallback
+  metric("ai_chat.replied", 1, { outcome: "fallback", provider: "local-tutor" });
+  metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "fallback", provider: "local-tutor" });
   res.statusCode = 200;
   return res.end(JSON.stringify({ reply: buildLocalToeicReply(question, context), provider: "local-tutor" }));
 }
@@ -132,25 +171,22 @@ export default async function handler(req, res) {
 function buildLocalToeicReply(q, ctx) {
   const s = q.toLowerCase();
   if (/part\s*1|tranh|photo/.test(s)) {
-    return "💡 **Mẹo làm TOEIC Listening Part 1 (Mô tả tranh):**\n1. **Tranh không có người**: Loại ngay mọi đáp án có chủ ngữ chỉ người hoặc cấu trúc bị động tiếp diễn **is/are being + V3** (vì không ai đang thực hiện hành động).\n2. **Tranh có người**: Chú ý phân biệt trạng thái (**wearing** = đang mặc sẵn, **holding** = đang cầm) với hành động (**putting on** = đang mặc vào, **picking up** = đang nhặt lên).\n3. Chú ý vị trí đồ vật phía sau (*stacked, displayed, arranged, hanging*) và các từ tuyệt đối (*all, every*).";
+    return "**Mẹo Listening Part 1 (Mô tả tranh):**\n- **Tranh không người:** Loại ngay chủ ngữ người & câu có **is/are being + V3**.\n- **Tranh có người:** Phân biệt trạng thái (**wearing** = đang mặc sẵn) ≠ hành động (**putting on** = đang mặc vào).\n- Cảnh giác từ tuyệt đối (*all, every*) và vị trí vật phụ phía sau.";
   }
   if (/part\s*2|hỏi\s*đáp|question/.test(s)) {
-    return "💡 **Mẹo ăn điểm Listening Part 2 (Hỏi – Đáp):**\n1. Nghe thật chắc **từ để hỏi đầu tiên** (*Who / When / Where / Why / How*). Câu hỏi Wh- **không bao giờ** trả lời bằng *Yes/No*.\n2. Cảnh giác **bẫy lặp từ / từ đồng âm** (ví dụ nghe *copy* lặp lại *coffee*, *train* vs *training*) — khoảng 80% đáp án lặp từ là bẫy!\n3. **Why don't we...?** là lời **đề xuất** (không phải câu hỏi lý do), nên đáp án bắt đầu bằng *Because...* thường sai.\n4. Luôn ưu tiên các **câu trả lời gián tiếp** (ví dụ *Ask Kenji...*, *Check the schedule...*).";
+    return "**Mẹo Listening Part 2 (Hỏi – Đáp):**\n- Bắt chắc từ đầu câu (**Who / When / Where / Why / How**) → loại ngay đáp án *Yes/No*.\n- Tránh **bẫy lặp từ / đồng âm** (*train* ≠ *training*, *copy* ≠ *coffee*).\n- **Why don't we...?** là lời rủ/đề xuất → ưu tiên *Good idea / Sounds great*, loại *Because*.";
   }
   if (/part\s*3|part\s*4|hội thoại|độc thoại|biểu đồ/.test(s)) {
-    return "💡 **Chiến thuật Listening Part 3 & Part 4:**\n1. **Đọc trước 3 câu hỏi** trước khi bấm nghe để bắt từ khóa.\n2. Câu hỏi **Location / Purpose / Topic** thường nằm ngay 1–2 câu mở đầu.\n3. Câu hỏi **Next action** (*What will the man/woman do next?*) thường nằm ở câu cuối.\n4. Câu **Look at the graphic**: Đề thường **không đọc thẳng đáp án** (ví dụ không nói giá tiền $24) mà nói tên sản phẩm/chi tiết khác để bạn tự đối chiếu sang bảng biểu.";
+    return "**Mẹo Listening Part 3 & 4:**\n- Đọc trước 3 câu hỏi trước khi băng chạy.\n- Câu đầu thường ở 2 dòng thoại đầu; câu *do next* nằm ở cuối bài.\n- Câu **biểu đồ/bản đồ**: Nghe thông tin gián tiếp (tên món/khung giờ) rồi dóng sang cột bên cạnh để chọn.";
   }
   if (/part\s*5|ngữ pháp|từ loại|trạng từ|tính từ|danh từ/.test(s)) {
-    return "💡 **Công thức xử lý nhanh Reading Part 5 (15–20 giây/câu):**\n1. **Nhìn 4 đáp án trước**: Nếu giống gốc từ (*-ly, -tion, -ive, -ed*) → câu **Từ loại** (chỉ cần nhìn trước/sau chỗ trống!).\n   - *a/an/the + [Adj] + N*\n   - *S + [Adv] + V* hoặc *S + be + [Adv] + Adj/V3*\n   - *by/of/for/in + V-ing*\n2. **Liên từ vs Giới từ**: Sau chỗ trống là mệnh đề *(S + V)* → chọn liên từ (*because, although, once, unless, provided*). Sau là cụm danh từ → chọn giới từ (*because of, despite, during, prior to*).\n3. **Chủ động vs Bị động**: Chủ ngữ là vật & không có tân ngữ phía sau → ưu tiên **Bị động (be + V3)**.";
+    return "**Công thức 3 giây Reading Part 5:**\n- **Từ loại:** `a/an/the + Adj + N` • `be + Adv + V3/Adj` • `Giới từ + V-ing/N`.\n- **Liên từ vs Giới từ:** Sau chỗ trống có `S + V chia thì` → chọn **Although / Because / While**; chỉ có `Cụm N / V-ing` → chọn **Despite / Because of / During**.\n- **Chủ ngữ vật + không có tân ngữ sau V** → chọn **Bị động (be + V3)**.";
   }
   if (/writing|email|essay|luận|tả tranh/.test(s)) {
-    return "💡 **Khung điểm cao TOEIC Writing (0–200):**\n• **Câu 1–5 (Tả tranh)**: Viết đúng **1 câu hoàn chỉnh**, viết hoa đầu câu, dấu chấm cuối câu và chứa **đủ 2 từ gợi ý** (được đổi dạng số nhiều / chia thì).\n• **Câu 6–7 (Email)**: Trả lời đủ **3 yêu cầu đề bài**, có *Dear...,*, chia 3–4 đoạn rõ ràng, kết thư *Best regards / Sincerely*.\n• **Câu 8 (Opinion Essay)**: Tối thiểu **300 từ**, bố cục 4 đoạn (**Mở bài 50 từ → Thân bài 1: 100 từ → Thân bài 2: 100 từ → Kết bài 50 từ**), dùng từ nối học thuật (*First and foremost, Furthermore, For instance, In conclusion*).";
+    return "**Khung ăn điểm TOEIC Writing:**\n- **Câu 1–5 (Tả tranh):** 1 câu hoàn chỉnh, dùng đủ **2 từ gợi ý**, đúng ngữ pháp.\n- **Câu 6–7 (Email):** Mở đầu *Dear...,*, trả lời đủ **3 yêu cầu**, kết thư *Best regards,*.\n- **Câu 8 (Essay ≥ 300 từ):** 4 đoạn rõ ràng (*Mở bài nêu quan điểm → Lý do 1 + ví dụ → Lý do 2 + ví dụ → Kết bài*).";
   }
   if (/speaking|nói|phát âm|ngữ điệu/.test(s)) {
-    return "💡 **Bí quyết đạt 160–200 TOEIC Speaking:**\n• **Câu 1–2 (Đọc to)**: Lên giọng (↗) ở các ý liệt kê đầu, xuống giọng (↘) ở cuối câu, bật rõ âm cuối `/s/`, `/t/`, `/d/`.\n• **Câu 3–4 (Tả tranh)**: Đi theo 5 bước: *Bối cảnh → Hành động chính → Trang phục/Vật dụng → Hậu cảnh → Cảm nhận chung*.\n• **Câu 8–10 (Bảng thông tin)**: Chú ý dòng **(*Note)** hoặc mục bị gạch ngang vì Câu 9 luôn hỏi sửa thông tin sai, Câu 10 yêu cầu kể đủ tất cả mục trùng điều kiện.\n• **Câu 11 (Quan điểm 60s)**: Nêu lập trường ngay giây đầu + 2 lý do + ví dụ cá nhân.";
+    return "**Bí quyết TOEIC Speaking 160–200:**\n- **Câu 1–2:** Ngắt nghỉ đúng dấu phẩy, bật rõ âm cuối.\n- **Câu 3–4 (Tả tranh):** *Tổng quan → Hành động chính → Chi tiết phụ → Bối cảnh*.\n- **Câu 8–10 (Lịch trình):** Chú ý dòng `(*Note)` để sửa thông tin sai ở Câu 9.\n- **Câu 11 (60s):** Chốt quan điểm ngay câu đầu + 2 lý do + 1 ví dụ ngắn.";
   }
-  if (ctx) {
-    return `🤖 Mình đang xem cùng bạn ở phần **${ctx.split("\n")[0]}**.\n\nBạn có thể hỏi cụ thể hơn như:\n• *"Mẹo làm Part 1 / Part 2 / Part 3–4?"*\n• *"Cách phân biệt từ loại và bẫy Part 5?"*\n• *"Khung bài luận Writing Câu 8 đạt 5/5?"*\n• *"Cách trả lời Speaking Câu 8–11?"*\n\n*(Lưu ý quản trị: Gắn biến \`AI_GATEWAY_API_KEY\` hoặc \`OPENAI_API_KEY\` trên Vercel để bật trả lời AI tự do cho mọi câu hỏi bất kỳ!)*`;
-  }
-  return "🤖 Chào bạn! Mình là **Trợ lý AI TOEIC cùng mduc**. Bạn muốn hỏi về phần nào?\n• Gõ **Part 1 / Part 2 / Part 3–4** để xem mẹo nghe & tránh bẫy.\n• Gõ **Part 5** để xem công thức từ loại, liên từ, bị động.\n• Gõ **Speaking** hoặc **Writing** để xem dàn ý Band 180–200.\n• Bấm mở một câu hỏi bất kỳ rồi bấm nút **🤖 Hỏi AI** để mình giải đáp ngay ngữ cảnh bài làm!";
+  return `**Trợ lý AI TOEIC cùng mduc** sẵn sàng hỗ trợ${ctx ? ` (${ctx})` : ""}!\n- Dán câu hỏi trắc nghiệm bạn đang phân vân để mình giải nhanh trong 4 dòng.\n- Hoặc hỏi gọn: *Phân biệt despite/although*, *Mẹo Part 2*, *Dàn ý Writing Câu 8*.`;
 }

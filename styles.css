@@ -2190,12 +2190,13 @@ kbd {
 }
 
 .ai-msg {
-  max-width: 85%;
+  max-width: 86%;
   padding: 10px 14px;
   border-radius: 12px;
   font-size: 14px;
   line-height: 1.55;
-  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .ai-msg.user {
@@ -2521,4 +2522,87 @@ kbd {
   .ets-sample-grid {
     grid-template-columns: 1fr;
   }
+}
+/* Định dạng Markdown sạch đẹp cho Trợ lý AI */
+.ai-msg .ai-p {
+  margin: 0 0 6px;
+}
+.ai-msg .ai-p:last-child {
+  margin-bottom: 0;
+}
+.ai-msg .ai-h {
+  font-weight: 800;
+  color: #9f1239;
+  font-size: 14.5px;
+  margin: 6px 0 4px;
+}
+.ai-msg .ai-h:first-child {
+  margin-top: 0;
+}
+.ai-msg .ai-list {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+.ai-msg .ai-list:last-child {
+  margin-bottom: 0;
+}
+.ai-msg .ai-list li {
+  margin: 3px 0;
+}
+.ai-msg .ai-inline-code {
+  background: #fff1f2;
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ai-msg.user .ai-inline-code {
+  background: rgba(255,255,255,0.2);
+  color: #ffffff;
+  border-color: transparent;
+}
+.ai-msg .ai-code-block {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  overflow-x: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+}
+.ai-msg .ai-hr {
+  border: none;
+  border-top: 1px dashed var(--border-strong);
+  margin: 8px 0;
+}
+.ai-msg .ai-quote {
+  margin: 5px 0;
+  padding: 4px 10px;
+  border-left: 3px solid #9f1239;
+  background: #ffffff;
+  border-radius: 4px;
+}
+.ai-msg .ai-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.ai-msg .ai-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: #ffffff;
+}
+.ai-msg .ai-table th, .ai-msg .ai-table td {
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+  text-align: left;
+}
+.ai-msg .ai-table th {
+  background: #fff1f2;
+  color: #9f1239;
+  font-weight: 700;
 }

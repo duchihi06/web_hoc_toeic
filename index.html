@@ -371,6 +371,7 @@
               <button class="ai-chip" onclick="app.askAiQuick('Công thức xử lý nhanh Part 5 từ loại & liên từ?')">Công thức Part 5</button>
               <button class="ai-chip" onclick="app.askAiQuick('Khung dàn ý Writing Câu 8 đạt điểm tối đa?')">Dàn ý Writing Câu 8</button>
               <button class="ai-chip" onclick="app.askAiQuick('Bí quyết đạt 160–200 TOEIC Speaking?')">Bí quyết Speaking</button>
+              <button class="btn-outline btn-sm" style="margin-left:auto;" onclick="app.clearAiChat()">🗑️ Làm mới chat</button>
             </div>
             <div class="ai-messages-box" id="aiPageMessages"></div>
             <div class="ai-input-row">
@@ -448,7 +449,7 @@
         <strong>🤖 Trợ lý AI TOEIC</strong>
         <div style="font-size:11.5px; opacity:0.9;">Hỏi đáp nhanh ngay khi đang làm bài</div>
       </div>
-      <button class="ai-drawer-close" onclick="app.toggleAiDrawer()">✕</button>
+      <div style="display:flex; gap:6px; align-items:center;"><button class="ai-drawer-close" style="width:auto; padding:0 8px; font-size:12px;" title="Xóa đoạn chat" onclick="app.clearAiChat()">🗑️</button><button class="ai-drawer-close" onclick="app.toggleAiDrawer()">✕</button></div>
     </div>
     <div class="ai-drawer-chips">
       <button class="ai-chip-sm" onclick="app.askAiQuick('Giải thích mẹo phần mình đang làm?', true)">Mẹo phần đang làm</button>

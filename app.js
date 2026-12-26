@@ -2346,23 +2346,142 @@
     }
   }
 
-  // ===== TRỢ LÝ AI CHATBOT (GỌI /api/chat + FALLBACK THÔNG MINH) =====
-  const aiHistory = [
-    {
-      role: "assistant",
-      content: "Chào bạn! Mình là **Trợ lý AI TOEIC cùng mduc**.\nBạn có thể hỏi bất cứ điều gì về đề Listening (Part 1–4), Reading (Part 5–7), Speaking (11 câu), Writing (8 câu) hoặc từ vựng Flashcard ngay khi đang làm bài!"
-    }
-  ];
+  // ===== TRỢ LÝ AI CHATBOT (TRẢ LỜI NGẮN GỌN + RENDER MARKDOWN SẠCH ĐẸP 100%) =====
+  const AI_WELCOME_MSG = "Chào bạn! Mình là **Trợ lý AI TOEIC cùng mduc** — giải đáp **ngắn gọn, đúng trọng tâm**.\n- Dán câu hỏi bạn đang vướng để xem đáp án & công thức 3 giây.\n- Hoặc bấm nhanh các nút gợi ý phía trên!";
+  const aiHistory = [{ role: "assistant", content: AI_WELCOME_MSG }];
 
-  function formatAiMarkdown(text) {
-    return escapeHtml(text)
+  function formatInlineMd(escapedLine) {
+    const codeTokens = [];
+    let s = escapedLine.replace(/`([^`]+)`/g, (_, code) => {
+      const idx = codeTokens.push(`<code class="ai-inline-code">${code}</code>`) - 1;
+      return `@@AICODE_${idx}@@`;
+    });
+    s = s
+      .replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>")
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/`([^`]+)`/g, "<code>$1</code>");
+      .replace(/(^|[\s(>])\*([^\s*][^*]*?)\*(?=[\s.,;:!?)<]|$)/g, "$1<em>$2</em>");
+    return s.replace(/@@AICODE_(\d+)@@/g, (_, idx) => codeTokens[Number(idx)] || "");
+  }
+
+  function formatAiMarkdown(rawText) {
+    let cleaned = String(rawText || "")
+      .replace(/\$\\rightarrow\$|\\rightarrow|\$->\$/g, "→")
+      .replace(/\$\\Rightarrow\$|\\Rightarrow|\$=>\$/g, "⇒")
+      .replace(/\$([^$\n]{1,40})\$/g, "$1")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/\\_/g, "_")
+      .replace(/\r\n/g, "\n");
+
+    const blocks = [];
+    cleaned = cleaned.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, _lang, code) => {
+      const idx = blocks.push(`<pre class="ai-code-block"><code>${escapeHtml(code.trim())}</code></pre>`) - 1;
+      return `\n@@AIBLOCK_${idx}@@\n`;
+    });
+
+    const lines = cleaned.split("\n");
+    const out = [];
+    let listType = null;
+    let listItems = [];
+    let tableRows = [];
+
+    function flushList() {
+      if (!listType) return;
+      out.push(`<${listType} class="ai-list">${listItems.join("")}</${listType}>`);
+      listType = null;
+      listItems = [];
+    }
+
+    function flushTable() {
+      if (!tableRows.length) return;
+      const parsed = tableRows
+        .map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()))
+        .filter((cols) => !cols.every((c) => /^:?-{2,}:?$/.test(c)));
+      if (parsed.length) {
+        const head = parsed[0].map((c) => `<th>${formatInlineMd(escapeHtml(c))}</th>`).join("");
+        const body = parsed.slice(1).map((cols) =>
+          `<tr>${cols.map((c) => `<td>${formatInlineMd(escapeHtml(c))}</td>`).join("")}</tr>`
+        ).join("");
+        out.push(`<div class="ai-table-wrap"><table class="ai-table"><thead><tr>${head}</tr></thead>${body ? `<tbody>${body}</tbody>` : ""}</table></div>`);
+      }
+      tableRows = [];
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
+      const trimmed = rawLine.trim();
+
+      if (!trimmed) {
+        flushList();
+        flushTable();
+        continue;
+      }
+
+      const blockMatch = /^@@AIBLOCK_(\d+)@@$/.exec(trimmed);
+      if (blockMatch) {
+        flushList();
+        flushTable();
+        out.push(blocks[Number(blockMatch[1])] || "");
+        continue;
+      }
+
+      if (/^\|.+\|$/.test(trimmed)) {
+        flushList();
+        tableRows.push(trimmed);
+        continue;
+      } else {
+        flushTable();
+      }
+
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+        flushList();
+        out.push('<hr class="ai-hr" />');
+        continue;
+      }
+
+      const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+      if (hMatch) {
+        flushList();
+        out.push(`<div class="ai-h">${formatInlineMd(escapeHtml(hMatch[2]))}</div>`);
+        continue;
+      }
+
+      const ulMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
+      if (ulMatch) {
+        if (listType && listType !== "ul") flushList();
+        listType = "ul";
+        listItems.push(`<li>${formatInlineMd(escapeHtml(ulMatch[1]))}</li>`);
+        continue;
+      }
+
+      const olMatch = /^(\d+)[.)]\s+(.+)$/.exec(trimmed);
+      if (olMatch) {
+        if (listType && listType !== "ol") flushList();
+        listType = "ol";
+        listItems.push(`<li>${formatInlineMd(escapeHtml(olMatch[2]))}</li>`);
+        continue;
+      }
+
+      const quoteMatch = /^>\s*(.+)$/.exec(trimmed);
+      if (quoteMatch) {
+        flushList();
+        out.push(`<blockquote class="ai-quote">${formatInlineMd(escapeHtml(quoteMatch[1]))}</blockquote>`);
+        continue;
+      }
+
+      flushList();
+      out.push(`<p class="ai-p">${formatInlineMd(escapeHtml(trimmed))}</p>`);
+    }
+
+    flushList();
+    flushTable();
+    return out.join("") || `<p class="ai-p">${escapeHtml(String(rawText || ""))}</p>`;
   }
 
   function renderAiMessages() {
     const html = aiHistory.map((m) =>
-      `<div class="ai-msg ${m.role}">${formatAiMarkdown(m.content)}</div>`
+      m.role === "user"
+        ? `<div class="ai-msg user"><p class="ai-p">${escapeHtml(m.content)}</p></div>`
+        : `<div class="ai-msg assistant">${formatAiMarkdown(m.content)}</div>`
     ).join("");
     ["aiPageMessages", "aiDrawerMessages"].forEach((id) => {
       const box = document.getElementById(id);
@@ -2371,6 +2490,12 @@
         box.scrollTop = box.scrollHeight;
       }
     });
+  }
+
+  function clearAiChat() {
+    aiHistory.length = 0;
+    aiHistory.push({ role: "assistant", content: AI_WELCOME_MSG });
+    renderAiMessages();
   }
 
   function toggleAiDrawer() {
@@ -2394,6 +2519,15 @@
     return `Trang: ${v}`;
   }
 
+  function getChatEndpoint() {
+    const h = window.location.hostname || "";
+    const p = window.location.protocol || "";
+    if (p === "file:" || h === "localhost" || h === "127.0.0.1") {
+      return "https://duciuoi.vercel.app/api/chat";
+    }
+    return "/api/chat";
+  }
+
   function askAiQuick(promptText, isDrawer) {
     const inputId = isDrawer ? "aiDrawerInput" : "aiPageInput";
     const inp = document.getElementById(inputId);
@@ -2410,11 +2544,11 @@
     inp.value = "";
 
     aiHistory.push({ role: "user", content: text });
-    aiHistory.push({ role: "assistant", content: "⏳ Đang suy nghĩ..." });
+    aiHistory.push({ role: "assistant", content: "⏳ Đang giải đáp ngắn gọn..." });
     renderAiMessages();
 
     try {
-      const resp = await fetch("/api/chat", {
+      const resp = await fetch(getChatEndpoint(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2432,11 +2566,12 @@
     } catch {
       aiHistory[aiHistory.length - 1] = {
         role: "assistant",
-        content: "🤖 Đang ở chế độ offline — khi bạn mở trên **https://duciuoi.vercel.app**, mình sẽ trả lời trực tiếp qua máy chủ AI!"
+        content: "⚠️ Không có kết nối mạng — vui lòng kiểm tra Internet rồi thử lại nhé!"
       };
     }
     renderAiMessages();
   }
+
   window.app = {
     state,
     navigate,
@@ -2491,7 +2626,8 @@
     onGlobalSearch,
     toggleAiDrawer,
     askAiQuick,
-    sendAiChat
+    sendAiChat,
+    clearAiChat
   };
 
   if (document.readyState === "loading") {
