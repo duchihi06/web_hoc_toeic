@@ -145,7 +145,7 @@
   function renderHistoryRowsHtml(maxItems) {
     const logs = Array.isArray(state.historyLog) ? state.historyLog.slice(0, maxItems) : [];
     if (!logs.length) {
-      return `<div style="font-size:13px; color:var(--text-muted); padding:8px 0;">Chưa có bài nộp nào. Hoàn thành 1 đề Listening hoặc Reading để hệ thống tự động lưu điểm &amp; lịch sử tại đây!</div>`;
+      return `<div style="font-size:13px; color:var(--text-muted); padding:8px 0;">Chưa có bài nộp nào.</div>`;
     }
     return `<div class="history-list">${logs.map((h) => {
       const skillBadge = h.skill === "listening" ? "🎧 Listening" : "📖 Reading";
@@ -192,13 +192,7 @@
     if (histSec) {
       if (currentUser) {
         histSec.classList.remove("hidden");
-        histSec.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <div>
-              <h3 style="margin:0; font-size:16px;">📜 Lịch sử làm bài của ${escapeHtml(currentUser.displayName || currentUser.username)}</h3>
-              <div style="font-size:12.5px; color:var(--text-muted);">Hiển thị các đề bạn đã hoàn thành gần nhất (lưu riêng theo tài khoản).</div>
-            </div>
-            <button class="btn-outline btn-sm" onclick="app.syncToCloud(true)">🔄 Đồng bộ ngay</button>
-          </div>${renderHistoryRowsHtml(8)}`;
+        histSec.innerHTML = `<h3 style="margin:0 0 8px 0; font-size:16px;">📜 Lịch sử làm bài của ${escapeHtml(currentUser.displayName || currentUser.username)}</h3>${renderHistoryRowsHtml(8)}`;
       } else {
         histSec.classList.add("hidden");
         histSec.innerHTML = "";
@@ -981,7 +975,7 @@
     if (viewName === "reading") loadReadingPart(state.readPart);
     if (viewName === "speaking") renderSpeakingView();
     if (viewName === "writing") renderWritingView();
-    if (viewName === "vocab") { activeVocabDeck = null; refreshVocabView(); }
+    if (viewName === "vocab") { vocabNavStack = []; activeVocabDeck = null; refreshVocabView(); }
     if (viewName === "ai") renderAiMessages();
     updateGlobalStats();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2437,15 +2431,16 @@
     </div>`;
   }
 
-  // ===== FLASHCARD TỪ VỰNG 3D (CHỌN BỘ THẺ TRƯỚC -> BẤM VÀO MỚI HIỆN PHẦN HỌC) =====
+  // ===== FLASHCARD TỪ VỰNG 3D (CHIA BỘ CON THEO PART & CHỦ ĐỀ - KHÔNG GỘP CHUNG) =====
   let vocabGroupMode = "SKILL"; // "SKILL" | "PART" | "TOPIC"
-  let activeVocabDeck = null;   // { type: "SKILL"|"PART"|"TOPIC", key: string, title: string } | null
+  let vocabNavStack = [];       // Stack of sub-deck screens: [{ title, decks: [...] }]
+  let activeVocabDeck = null;   // { title, itemsFilter: fn } | null
 
   const VOCAB_SKILL_DEFS = [
-    { key: "SKILL_LISTENING", title: "🎧 Listening (P1–P4)", parts: ["P1", "P2", "P3", "P4"] },
-    { key: "SKILL_READING",   title: "📖 Reading (P5–P7)",   parts: ["P5", "P6", "P7"] },
-    { key: "SPK",             title: "🎙️ Speaking",          parts: ["SPK"] },
-    { key: "WRT",             title: "✍️ Writing",           parts: ["WRT"] }
+    { key: "SKILL_LISTENING", title: "🎧 Listening", subParts: ["P1", "P2", "P3", "P4"] },
+    { key: "SKILL_READING",   title: "📖 Reading",   subParts: ["P5", "P6", "P7"] },
+    { key: "SPK",             title: "🎙️ Speaking",  subParts: ["SPK"] },
+    { key: "WRT",             title: "✍️ Writing",   subParts: ["WRT"] }
   ];
 
   const VOCAB_PART_DEFS = [
@@ -2478,28 +2473,94 @@
     return VOCAB_TOPIC_DEFS.find((t) => t.key === topicKey) || { key: topicKey, vi: topicKey, shortVi: topicKey };
   }
 
-  function getItemsForDeck(type, key) {
+  function filterVocabBySpec(spec) {
     const all = window.VOCAB || [];
-    if (type === "SKILL") {
-      const sk = VOCAB_SKILL_DEFS.find((s) => s.key === key);
-      return sk ? all.filter((v) => sk.parts.includes(v.part)) : all;
-    }
-    if (type === "PART") {
-      return all.filter((v) => v.part === key);
-    }
-    if (type === "TOPIC") {
-      return all.filter((v) => v.topic === key);
-    }
-    return all;
+    return all.filter((v) => {
+      if (spec.parts && !spec.parts.includes(v.part)) return false;
+      if (spec.part && v.part !== spec.part) return false;
+      if (spec.topic && v.topic !== spec.topic) return false;
+      return true;
+    });
+  }
+
+  function renderDeckCardsHtml(decks, clickHandlerPrefix) {
+    return decks.map((d, idx) => {
+      const items = filterVocabBySpec(d.spec);
+      const learned = items.filter((v) => state.learnedWords[v.id]).length;
+      const pct = items.length ? Math.round((learned / items.length) * 100) : 0;
+      const arrowText = d.hasChildren ? "Chọn mục con →" : "Vào học →";
+      return `<div class="vocab-deck-card" onclick="${clickHandlerPrefix}(${idx})">
+        <div class="vdeck-top">
+          <div class="vdeck-title">${escapeHtml(d.title)}</div>
+          <span class="vdeck-count">${items.length} từ</span>
+        </div>
+        <div class="vdeck-bar"><div class="vdeck-bar-fill" style="width:${pct}%"></div></div>
+        <div class="vdeck-foot">
+          <span>Đã thuộc ${learned}/${items.length}</span>
+          <strong style="color:var(--accent);">${arrowText}</strong>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  let currentRootDecks = [];
+
+  function buildTopicSubDecksForPart(partCode, parentTitle) {
+    const pDef = getPartDef(partCode);
+    const list = [];
+    VOCAB_TOPIC_DEFS.forEach((tp) => {
+      const spec = { part: partCode, topic: tp.key };
+      if (filterVocabBySpec(spec).length > 0) {
+        list.push({
+          title: tp.vi,
+          fullTitle: `${pDef.title} • ${tp.vi}`,
+          spec,
+          hasChildren: false
+        });
+      }
+    });
+    return { title: `${parentTitle || pDef.title} — Chọn chủ đề`, decks: list };
+  }
+
+  function buildPartSubDecksForSkill(skillDef) {
+    const list = skillDef.subParts.map((pCode) => {
+      const pDef = getPartDef(pCode);
+      const spec = { part: pCode };
+      const topicCount = VOCAB_TOPIC_DEFS.filter((tp) => filterVocabBySpec({ part: pCode, topic: tp.key }).length > 0).length;
+      const hasTopics = topicCount > 1 && filterVocabBySpec(spec).length > 10;
+      return {
+        title: pDef.title,
+        fullTitle: pDef.title,
+        partCode: pCode,
+        spec,
+        hasChildren: hasTopics
+      };
+    });
+    return { title: `${skillDef.title} — Chọn từng Part`, decks: list };
+  }
+
+  function buildSubDecksForTopic(tp) {
+    const list = [];
+    VOCAB_SKILL_DEFS.forEach((sk) => {
+      const spec = { parts: sk.subParts, topic: tp.key };
+      if (filterVocabBySpec(spec).length > 0) {
+        list.push({
+          title: `${sk.title}`,
+          fullTitle: `${tp.vi} • ${sk.title}`,
+          spec,
+          hasChildren: false
+        });
+      }
+    });
+    return { title: `${tp.vi} — Chọn mục kỹ năng`, decks: list };
   }
 
   function setVocabGroupMode(mode) {
     if (!["SKILL", "PART", "TOPIC"].includes(mode)) return;
     vocabGroupMode = mode;
-    document.querySelectorAll("#vocabTopModeTabs [data-vmode]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-vmode") === mode);
-    });
-    renderVocabDeckPicker();
+    vocabNavStack = [];
+    activeVocabDeck = null;
+    refreshVocabView();
   }
 
   function renderVocabDeckPicker() {
@@ -2510,36 +2571,114 @@
       btn.classList.toggle("active", btn.getAttribute("data-vmode") === vocabGroupMode);
     });
 
-    let decks = [];
     if (vocabGroupMode === "SKILL") {
-      decks = VOCAB_SKILL_DEFS.map((sk) => ({ type: "SKILL", key: sk.key, title: sk.title }));
+      currentRootDecks = VOCAB_SKILL_DEFS.map((sk) => ({
+        kind: "SKILL",
+        skillDef: sk,
+        title: sk.title,
+        spec: { parts: sk.subParts },
+        hasChildren: true
+      }));
     } else if (vocabGroupMode === "PART") {
-      decks = VOCAB_PART_DEFS.map((pt) => ({ type: "PART", key: pt.code, title: pt.title }));
+      currentRootDecks = VOCAB_PART_DEFS.map((pt) => {
+        const spec = { part: pt.code };
+        const topicCount = VOCAB_TOPIC_DEFS.filter((tp) => filterVocabBySpec({ part: pt.code, topic: tp.key }).length > 0).length;
+        return {
+          kind: "PART",
+          partCode: pt.code,
+          title: pt.title,
+          fullTitle: pt.title,
+          spec,
+          hasChildren: topicCount > 1
+        };
+      });
     } else {
-      decks = VOCAB_TOPIC_DEFS.map((tp) => ({ type: "TOPIC", key: tp.key, title: tp.vi }));
+      currentRootDecks = VOCAB_TOPIC_DEFS.map((tp) => ({
+        kind: "TOPIC",
+        topicDef: tp,
+        title: tp.vi,
+        spec: { topic: tp.key },
+        hasChildren: true
+      }));
     }
 
-    grid.innerHTML = decks.map((d) => {
-      const items = getItemsForDeck(d.type, d.key);
-      const learned = items.filter((v) => state.learnedWords[v.id]).length;
-      const pct = items.length ? Math.round((learned / items.length) * 100) : 0;
-      const safeTitle = escapeHtml(d.title).replace(/'/g, "&#39;");
-      return `<div class="vocab-deck-card" onclick="app.openVocabDeck('${d.type}', '${d.key}', '${safeTitle}')">
-        <div class="vdeck-top">
-          <div class="vdeck-title">${escapeHtml(d.title)}</div>
-          <span class="vdeck-count">${items.length} từ</span>
-        </div>
-        <div class="vdeck-bar"><div class="vdeck-bar-fill" style="width:${pct}%"></div></div>
-        <div class="vdeck-foot">
-          <span>Đã thuộc ${learned}/${items.length}</span>
-          <strong style="color:var(--accent);">Vào học →</strong>
-        </div>
-      </div>`;
-    }).join("");
+    grid.innerHTML = renderDeckCardsHtml(currentRootDecks, "app.selectRootVocabDeck");
   }
 
-  function openVocabDeck(type, key, title) {
-    activeVocabDeck = { type, key, title };
+  function selectRootVocabDeck(idx) {
+    const d = currentRootDecks[idx];
+    if (!d) return;
+
+    if (d.kind === "SKILL") {
+      if (d.skillDef.subParts.length > 1) {
+        // Listening -> P1..P4, Reading -> P5..P7
+        vocabNavStack = [buildPartSubDecksForSkill(d.skillDef)];
+        renderVocabSubDeckScreen();
+      } else {
+        // Speaking / Writing -> chia theo các chủ đề con bên trong
+        const sub = buildTopicSubDecksForPart(d.skillDef.subParts[0], d.skillDef.title);
+        if (sub.decks.length > 1) {
+          vocabNavStack = [sub];
+          renderVocabSubDeckScreen();
+        } else {
+          openStudyForDeck(d.title, d.spec);
+        }
+      }
+    } else if (d.kind === "PART") {
+      const sub = buildTopicSubDecksForPart(d.partCode, d.title);
+      if (sub.decks.length > 1) {
+        vocabNavStack = [sub];
+        renderVocabSubDeckScreen();
+      } else {
+        openStudyForDeck(d.title, d.spec);
+      }
+    } else if (d.kind === "TOPIC") {
+      const sub = buildSubDecksForTopic(d.topicDef);
+      if (sub.decks.length > 1) {
+        vocabNavStack = [sub];
+        renderVocabSubDeckScreen();
+      } else {
+        openStudyForDeck(d.title, d.spec);
+      }
+    }
+  }
+
+  function renderVocabSubDeckScreen() {
+    const top = vocabNavStack[vocabNavStack.length - 1];
+    if (!top) {
+      refreshVocabView();
+      return;
+    }
+    activeVocabDeck = null;
+    document.getElementById("vocabDeckPicker")?.classList.add("hidden");
+    document.getElementById("vocabStudyWorkspace")?.classList.add("hidden");
+    document.getElementById("vocabSubDeckPicker")?.classList.remove("hidden");
+
+    const titleEl = document.getElementById("vocabSubDeckTitle");
+    if (titleEl) titleEl.textContent = top.title;
+    const grid = document.getElementById("vocabSubDeckGrid");
+    if (grid) grid.innerHTML = renderDeckCardsHtml(top.decks, "app.selectSubVocabDeck");
+  }
+
+  function selectSubVocabDeck(idx) {
+    const top = vocabNavStack[vocabNavStack.length - 1];
+    if (!top || !top.decks[idx]) return;
+    const d = top.decks[idx];
+
+    if (d.hasChildren && d.partCode) {
+      // Từ Listening -> Part 1..4 hoặc Reading -> Part 5..7, đi sâu tiếp vào từng Chủ đề con!
+      const nextSub = buildTopicSubDecksForPart(d.partCode, d.title);
+      if (nextSub.decks.length > 1) {
+        vocabNavStack.push(nextSub);
+        renderVocabSubDeckScreen();
+        return;
+      }
+    }
+    openStudyForDeck(d.fullTitle || d.title, d.spec);
+  }
+
+  function openStudyForDeck(title, spec) {
+    activeVocabDeck = { title, spec };
     const statusSel = document.getElementById("vocabStatusFilter");
     if (statusSel) statusSel.value = "ALL";
     const searchEl = document.getElementById("vocabSearchInput");
@@ -2551,26 +2690,44 @@
     if (titleEl) titleEl.textContent = title;
 
     document.getElementById("vocabDeckPicker")?.classList.add("hidden");
+    document.getElementById("vocabSubDeckPicker")?.classList.add("hidden");
     document.getElementById("vocabStudyWorkspace")?.classList.remove("hidden");
     onVocabFilterChange();
   }
 
-  function closeVocabDeck() {
+  function backVocabLevel() {
     stopAudio();
-    activeVocabDeck = null;
-    document.getElementById("vocabStudyWorkspace")?.classList.add("hidden");
-    document.getElementById("vocabDeckPicker")?.classList.remove("hidden");
-    renderVocabDeckPicker();
+    if (activeVocabDeck) {
+      activeVocabDeck = null;
+      if (vocabNavStack.length > 0) {
+        renderVocabSubDeckScreen();
+      } else {
+        refreshVocabView();
+      }
+      return;
+    }
+    if (vocabNavStack.length > 1) {
+      vocabNavStack.pop();
+      renderVocabSubDeckScreen();
+    } else {
+      vocabNavStack = [];
+      refreshVocabView();
+    }
+  }
+
+  function closeVocabDeck() {
+    backVocabLevel();
   }
 
   function onVocabFilterChange() {
     if (!activeVocabDeck) {
       filteredVocab = [];
-      renderVocabDeckPicker();
+      if (vocabNavStack.length > 0) renderVocabSubDeckScreen();
+      else renderVocabDeckPicker();
       return;
     }
     const statusVal = document.getElementById("vocabStatusFilter")?.value || "ALL";
-    const deckItems = getItemsForDeck(activeVocabDeck.type, activeVocabDeck.key);
+    const deckItems = filterVocabBySpec(activeVocabDeck.spec);
     filteredVocab = deckItems.filter((v) => {
       const isLearned = !!state.learnedWords[v.id];
       if (statusVal === "LEARNED" && !isLearned) return false;
@@ -2586,10 +2743,14 @@
   function refreshVocabView() {
     if (activeVocabDeck) {
       document.getElementById("vocabDeckPicker")?.classList.add("hidden");
+      document.getElementById("vocabSubDeckPicker")?.classList.add("hidden");
       document.getElementById("vocabStudyWorkspace")?.classList.remove("hidden");
       onVocabFilterChange();
+    } else if (vocabNavStack.length > 0) {
+      renderVocabSubDeckScreen();
     } else {
       document.getElementById("vocabStudyWorkspace")?.classList.add("hidden");
+      document.getElementById("vocabSubDeckPicker")?.classList.add("hidden");
       document.getElementById("vocabDeckPicker")?.classList.remove("hidden");
       renderVocabDeckPicker();
     }
@@ -2870,8 +3031,7 @@
         </div>
         <div class="cc-body">
           <h3>${escapeHtml(c.title)}</h3>
-          <div class="cc-meta">${escapeHtml(c.meta)}</div>
-          <div class="cc-foot">
+          <div class="cc-foot" style="margin-top:10px;">
             <span class="cc-badge-pill">${escapeHtml(c.badge)}</span>
             <span style="color:var(--accent);">Vào học ngay →</span>
           </div>
@@ -3275,7 +3435,7 @@
     inp.value = "";
 
     aiHistory.push({ role: "user", content: text });
-    aiHistory.push({ role: "assistant", content: "⏳ Đang giải đáp ngắn gọn..." });
+    aiHistory.push({ role: "assistant", content: "Đang nghĩ..." });
     renderAiMessages();
 
     try {
@@ -3333,7 +3493,9 @@
     checkPictureSentence,
     checkEmailOrEssay,
     setVocabGroupMode,
-    openVocabDeck,
+    selectRootVocabDeck,
+    selectSubVocabDeck,
+    backVocabLevel,
     closeVocabDeck,
     onVocabFilterChange,
     flipFlashcard,

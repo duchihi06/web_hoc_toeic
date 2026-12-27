@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261226g" />
+  <link rel="stylesheet" href="styles.css?v=20261226h" />
 </head>
 <body>
   <div class="app-shell">
@@ -234,7 +234,18 @@
             <div id="vocabDeckGrid" class="vocab-deck-grid"></div>
           </div>
 
-          <!-- BƯỚC 2: PHẦN HỌC FLASHCARD (CHỈ HIỆN KHI ĐÃ BẤM CHỌN 1 BỘ) -->
+          <!-- BƯỚC 2: CHỌN BỘ CON (PART HOẶC CHỦ ĐỀ CON - KHÔNG GỘP CHUNG) -->
+          <div id="vocabSubDeckPicker" class="hidden">
+            <div class="vocab-study-bar">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button class="btn-outline btn-sm" onclick="app.backVocabLevel()">← Quay lại</button>
+                <strong id="vocabSubDeckTitle" style="font-size:15px; color:#0f172a;">Chọn bộ con</strong>
+              </div>
+            </div>
+            <div id="vocabSubDeckGrid" class="vocab-deck-grid"></div>
+          </div>
+
+          <!-- BƯỚC 3: PHẦN HỌC FLASHCARD (CHỈ HIỆN KHI ĐÃ BẤM CHỌN 1 BỘ CON CỤ THỂ) -->
           <div id="vocabStudyWorkspace" class="hidden">
             <div class="vocab-study-bar">
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -377,7 +388,6 @@
         <div class="auth-sync-status" id="authSyncStatus">☁️ Lịch sử làm bài &amp; Flashcard của riêng bạn đang tự động đồng bộ lên Đám mây.</div>
         <div id="authModalHistoryBox" style="margin-top:12px; max-height:190px; overflow-y:auto;"></div>
         <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
-          <button class="btn-outline" style="flex:1;" onclick="app.syncToCloud(true)">🔄 Đồng bộ ngay</button>
           <button class="btn-warn-soft" style="flex:1;" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
         </div>
       </div>
@@ -411,21 +421,21 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="vocab.js?v=20261226g"></script>
-  <script src="data_ets2027_t1.js?v=20261226g"></script>
-  <script src="data_ets2027_t2.js?v=20261226g"></script>
-  <script src="data_ets2027_t3.js?v=20261226g"></script>
-  <script src="data_ets2027_t4.js?v=20261226g"></script>
-  <script src="data_ets2027_t5.js?v=20261226g"></script>
-  <script src="data_ets2027_t6.js?v=20261226g"></script>
-  <script src="data_ets2027_t7.js?v=20261226g"></script>
-  <script src="data_ets2027_t8.js?v=20261226g"></script>
-  <script src="data_ets2027_t9.js?v=20261226g"></script>
-  <script src="data_ets2027_t10.js?v=20261226g"></script>
-  <script src="data_ets2024.js?v=20261226g"></script>
+  <script src="vocab.js?v=20261226h"></script>
+  <script src="data_ets2027_t1.js?v=20261226h"></script>
+  <script src="data_ets2027_t2.js?v=20261226h"></script>
+  <script src="data_ets2027_t3.js?v=20261226h"></script>
+  <script src="data_ets2027_t4.js?v=20261226h"></script>
+  <script src="data_ets2027_t5.js?v=20261226h"></script>
+  <script src="data_ets2027_t6.js?v=20261226h"></script>
+  <script src="data_ets2027_t7.js?v=20261226h"></script>
+  <script src="data_ets2027_t8.js?v=20261226h"></script>
+  <script src="data_ets2027_t9.js?v=20261226h"></script>
+  <script src="data_ets2027_t10.js?v=20261226h"></script>
+  <script src="data_ets2024.js?v=20261226h"></script>
   <script src="data_ets2024_t2.js"></script>
-  <script src="data_ets2024_t3.js?v=20261226g"></script>
-  <script src="data_ets2024_t4.js?v=20261226g"></script>
+  <script src="data_ets2024_t3.js?v=20261226h"></script>
+  <script src="data_ets2024_t4.js?v=20261226h"></script>
   <script src="data_ets2024_t5.js"></script>
   <script src="data_ets2024_t6.js"></script>
   <script src="data_ets2024_t7.js"></script>
@@ -467,8 +477,8 @@
   <script src="data_ets2020_t8.js"></script>
   <script src="data_ets2020_t9.js"></script>
   <script src="data_ets2020_t10.js"></script>
-  <script src="data_sw.js?v=20261226g"></script>
-  <script src="app.js?v=20261226g"></script>
+  <script src="data_sw.js?v=20261226h"></script>
+  <script src="app.js?v=20261226h"></script>
   <div id="globalAudioPill" class="global-audio-pill hidden"><span id="globalAudioPillText">🔊 Đang phát Audio...</span><button onclick="app.stopAudio()">⏹ Dừng</button></div>
   <audio id="toeicCloudAudio" preload="auto" playsinline style="display:none"></audio>
 </body>
