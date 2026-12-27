@@ -798,7 +798,7 @@
     }
     const timeEl = document.getElementById("audioTimeText");
     if (timeEl) timeEl.textContent = "00:00 / 00:00";
-    setAudioBanner('🔈 Đã sẵn sàng phát Cloud MP3 trên mọi thiết bị. Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ!');
+    setAudioBanner('🔈 Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ');
   }
 
   function encodeBase64UrlUtf8(obj) {
@@ -949,8 +949,22 @@
     playSegments(btnId, [{ text: text, role: role || "N", pauseMs: 0, label: "Đang phát phát âm tiếng Anh" }], false);
   }
 
-  // ===== ĐIỀU HƯỚNG & THỐNG KÊ =====
-  function navigate(viewName) {
+  // ===== ĐIỀU HƯỚNG & LỊCH SỬ TRÌNH DUYỆT (NÚT BACK ← QUAY VỀ TRANG TRƯỚC, KHÔNG THOÁT WEB) =====
+  let isHandlingPopState = false;
+
+  function pushAppHistory(viewName, vocabDepth) {
+    if (isHandlingPopState) return;
+    try {
+      if (typeof window === "undefined" || !window.history || typeof window.history.pushState !== "function") return;
+      const cur = window.history.state;
+      const depth = typeof vocabDepth === "number" ? vocabDepth : 0;
+      if (cur && cur.view === viewName && (cur.vocabDepth || 0) === depth) return;
+      const hash = depth > 0 ? `#${viewName}/${depth}` : `#${viewName}`;
+      window.history.pushState({ view: viewName, vocabDepth: depth }, "", hash);
+    } catch {}
+  }
+
+  function navigate(viewName, fromPopState) {
     if (viewName === "syllabus") viewName = "dashboard";
     if (PROTECTED_VIEWS.has(viewName) && !currentUser) {
       pendingProtectedView = viewName;
@@ -960,7 +974,11 @@
       viewName = "dashboard";
     }
     stopAudio();
+    const prevView = state.currentView;
     state.currentView = viewName;
+    if (!fromPopState && viewName !== prevView) {
+      pushAppHistory(viewName, 0);
+    }
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     const target = document.getElementById("view-" + viewName);
     if (target) target.classList.add("active");
@@ -2658,6 +2676,7 @@
     if (titleEl) titleEl.textContent = top.title;
     const grid = document.getElementById("vocabSubDeckGrid");
     if (grid) grid.innerHTML = renderDeckCardsHtml(top.decks, "app.selectSubVocabDeck");
+    pushAppHistory("vocab", vocabNavStack.length);
   }
 
   function selectSubVocabDeck(idx) {
@@ -2692,10 +2711,15 @@
     document.getElementById("vocabDeckPicker")?.classList.add("hidden");
     document.getElementById("vocabSubDeckPicker")?.classList.add("hidden");
     document.getElementById("vocabStudyWorkspace")?.classList.remove("hidden");
+    pushAppHistory("vocab", vocabNavStack.length + 1);
     onVocabFilterChange();
   }
 
-  function backVocabLevel() {
+  function backVocabLevel(fromPopState) {
+    if (!fromPopState && typeof window !== "undefined" && window.history && window.history.state && window.history.state.view === "vocab" && (window.history.state.vocabDepth || 0) > 0) {
+      window.history.back();
+      return;
+    }
     stopAudio();
     if (activeVocabDeck) {
       activeVocabDeck = null;
@@ -2915,9 +2939,32 @@
     if (qPart && /^P[5-7]$/.test(qPart)) state.readPart = qPart;
     if (qTab !== null && !isNaN(parseInt(qTab, 10))) { state.speakTabIdx = parseInt(qTab, 10); state.writeTabIdx = parseInt(qTab, 10); }
     initSetDropdowns();
-    const initView = qView || "dashboard";
+    try {
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState({ view: "dashboard", vocabDepth: 0 }, "", "#dashboard");
+      }
+      window.addEventListener("popstate", (ev) => {
+        isHandlingPopState = true;
+        try {
+          const st = ev.state || { view: "dashboard", vocabDepth: 0 };
+          const targetView = st.view || "dashboard";
+          const targetDepth = st.vocabDepth || 0;
+          if (targetView === "vocab" && state.currentView === "vocab") {
+            const curDepth = activeVocabDeck ? vocabNavStack.length + 1 : vocabNavStack.length;
+            if (targetDepth < curDepth) {
+              backVocabLevel(true);
+              return;
+            }
+          }
+          navigate(targetView, true);
+        } finally {
+          isHandlingPopState = false;
+        }
+      });
+    } catch {}
+    const initView = qView || (window.location.hash ? window.location.hash.replace(/^#/, "").split("/")[0] : "") || "dashboard";
     if (PROTECTED_VIEWS.has(initView)) pendingProtectedView = initView;
-    navigate("dashboard");
+    navigate("dashboard", true);
     checkAuthSession();
   }
 
