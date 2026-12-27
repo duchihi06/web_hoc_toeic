@@ -79,7 +79,7 @@ export default async function handler(req, res) {
   if (customKey) {
     const baseUrl = (process.env.AI_BASE_URL || "https://api.key4u.vn").replace(/\/+$/, "");
     const endpoint = baseUrl.endsWith("/v1") ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
-    const model = process.env.AI_MODEL || "gemini-3.8-flash";
+    const model = process.env.AI_MODEL || "gpt-5.4-nano";
     try {
       const r = await fetch(endpoint, {
         method: "POST",
