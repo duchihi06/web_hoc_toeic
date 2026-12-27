@@ -1,6 +1,6 @@
 // ===== LOGIC ỨNG DỤNG ÔN THI TOEIC 4 KỸ NĂNG ETS & FLASHCARD =====
 (function () {
-  const STORAGE_KEY = "toeic_4skills_ets_white_v1";
+  const USER_CACHE_PREFIX = "toeic_user_state_v2_";
 
   const defaultState = {
     currentView: "dashboard",
@@ -12,11 +12,15 @@
     answers: {},       // { [uid]: chosenIndex }
     learnedWords: {},  // { [wordId]: true }
     writingDrafts: {}, // { [taskId]: text }
-    submittedParts: {} // { [scopeKey]: true }
+    submittedParts: {}, // { [scopeKey]: true }
+    historyLog: []     // [{ id, at, setId, setName, skill, partCode, correct, total, pct, score10 }]
   };
 
-  let state = loadState();
-  state.submittedParts = state.submittedParts || {};
+  function makeFreshState() {
+    return JSON.parse(JSON.stringify(defaultState));
+  }
+
+  let state = makeFreshState();
   let filteredVocab = [];
   let fcIndex = 0;
   let fcFlipped = false;
@@ -34,46 +38,189 @@
   let recordedChunks = [];
   let activeRecId = null;
 
-  function loadState() {
+  function getUserCacheKey(username) {
+    return USER_CACHE_PREFIX + String(username || "").toLowerCase();
+  }
+
+  function loadUserLocalCache(username) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return JSON.parse(JSON.stringify(defaultState));
-      return Object.assign(JSON.parse(JSON.stringify(defaultState)), JSON.parse(raw));
-    } catch (e) {
-      return JSON.parse(JSON.stringify(defaultState));
+      const raw = localStorage.getItem(getUserCacheKey(username));
+      if (!raw) return null;
+      return Object.assign(makeFreshState(), JSON.parse(raw));
+    } catch {
+      return null;
     }
   }
 
-  // ===== TÀI KHOẢN & ĐỒNG BỘ DATABASE (NEON POSTGRES TRÊN VERCEL) =====
+  function saveUserLocalCache() {
+    if (!currentUser || !currentUser.username) return;
+    try {
+      localStorage.setItem(getUserCacheKey(currentUser.username), JSON.stringify(state));
+    } catch {}
+  }
+
+  // ===== TÀI KHOẢN, BẮT BUỘC ĐĂNG NHẬP & LƯU LỊCH SỬ RIÊNG TỪNG NGƯỜI =====
   let currentUser = null;
   let dbApiAvailable = false;
+  let authChecked = false;
+  let storageLabel = "Đám mây";
   let authMode = "login";
   let syncTimerId = null;
+  let pendingProtectedView = null;
+  let pendingProtectedAction = null;
+
+  const PROTECTED_VIEWS = new Set(["listening", "reading", "speaking", "writing", "vocab", "ai"]);
+
+  function requireLogin(reasonMsg, afterLoginFn) {
+    if (currentUser) return true;
+    if (typeof afterLoginFn === "function") {
+      pendingProtectedAction = afterLoginFn;
+    }
+    openAuthModal("login", reasonMsg || "🔒 Vui lòng đăng nhập (hoặc tạo tài khoản mới) để bắt đầu làm bài và lưu lịch sử riêng của bạn!");
+    return false;
+  }
 
   function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {}
+    if (currentUser) {
+      saveUserLocalCache();
+    }
     updateGlobalStats();
     if (currentUser && dbApiAvailable) {
       if (syncTimerId) clearTimeout(syncTimerId);
-      syncTimerId = setTimeout(() => syncToCloud(false), 600);
+      syncTimerId = setTimeout(() => syncToCloud(false), 500);
+    }
+  }
+
+  function formatHistoryTime(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+    } catch {
+      return "";
+    }
+  }
+
+  function recordExamHistory(curSet, skill, partCode) {
+    if (!currentUser || !curSet) return;
+    const qList = getPartQuestionsList(curSet, skill, partCode);
+    if (!qList.length) return;
+    const correct = qList.filter((q) => state.answers[q.uid] === q.answer).length;
+    const total = qList.length;
+    const pct = Math.round((correct / total) * 100);
+    const score10 = ((correct / total) * 10).toFixed(1).replace(/\.0$/, "");
+    state.historyLog = Array.isArray(state.historyLog) ? state.historyLog : [];
+    state.historyLog.unshift({
+      id: "h_" + Date.now(),
+      at: new Date().toISOString(),
+      setId: curSet.id,
+      setName: stripDePrefix(curSet.name).split("(")[0].trim(),
+      skill,
+      partCode,
+      correct,
+      total,
+      pct,
+      score10
+    });
+    if (state.historyLog.length > 80) state.historyLog = state.historyLog.slice(0, 80);
+    renderDashboardAuthAndHistory();
+  }
+
+  function openHistoryExam(setId, skill, partCode) {
+    if (!requireLogin("🔒 Vui lòng đăng nhập để xem lại bài làm của bạn.")) return;
+    closeAuthModal();
+    if (window.ETS_SETS && window.ETS_SETS[setId]) {
+      state.currentSetId = setId;
+    }
+    if (skill === "listening") {
+      state.listenPart = partCode;
+      initSetDropdowns();
+      navigate("listening");
+    } else {
+      state.readPart = partCode;
+      initSetDropdowns();
+      navigate("reading");
+    }
+  }
+
+  function renderHistoryRowsHtml(maxItems) {
+    const logs = Array.isArray(state.historyLog) ? state.historyLog.slice(0, maxItems) : [];
+    if (!logs.length) {
+      return `<div style="font-size:13px; color:var(--text-muted); padding:8px 0;">Chưa có bài nộp nào. Hoàn thành 1 đề Listening hoặc Reading để hệ thống tự động lưu điểm &amp; lịch sử tại đây!</div>`;
+    }
+    return `<div class="history-list">${logs.map((h) => {
+      const skillBadge = h.skill === "listening" ? "🎧 Listening" : "📖 Reading";
+      const lowCls = h.pct < 50 ? " low" : "";
+      return `<div class="history-row">
+        <div>
+          <div class="history-row-title">${skillBadge} • ${escapeHtml(h.setName)} (${escapeHtml(h.partCode)})</div>
+          <div class="history-row-meta">🕒 ${escapeHtml(formatHistoryTime(h.at))}</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="history-score-pill${lowCls}">${h.correct}/${h.total} (${h.pct}% • ${h.score10}đ)</span>
+          <button class="btn-outline btn-sm" onclick="app.openHistoryExam('${escapeHtml(h.setId)}', '${escapeHtml(h.skill)}', '${escapeHtml(h.partCode)}')">👁️ Xem lại</button>
+        </div>
+      </div>`;
+    }).join("")}</div>`;
+  }
+
+  function renderDashboardAuthAndHistory() {
+    const banner = document.getElementById("homeAuthBanner");
+    const histSec = document.getElementById("homeHistorySection");
+    if (banner) {
+      if (currentUser) {
+        banner.className = "auth-gate-banner is-logged-in";
+        banner.innerHTML = `<div>
+            <div class="auth-gate-title">👋 Xin chào, ${escapeHtml(currentUser.displayName || currentUser.username)} <span style="font-weight:500; color:var(--text-muted);">(@${escapeHtml(currentUser.username)})</span></div>
+            <div class="auth-gate-sub">☁️ Mọi bài làm, điểm số &amp; Flashcard của bạn đang được lưu riêng biệt trên ${escapeHtml(storageLabel)}.</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-outline btn-sm" onclick="app.openAuthModal()">👤 Tài khoản &amp; Lịch sử</button>
+            <button class="btn-warn-soft btn-sm" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
+          </div>`;
+      } else {
+        banner.className = "auth-gate-banner";
+        banner.innerHTML = `<div>
+            <div class="auth-gate-title">🔒 Đăng nhập để bắt đầu làm bài &amp; lưu lịch sử riêng của bạn</div>
+            <div class="auth-gate-sub">Mỗi học viên cần đăng nhập tài khoản riêng để làm đề Listening, Reading, Speaking, Writing, Flashcard và lưu điểm riêng biệt trên mọi thiết bị.</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-accent btn-sm" onclick="app.openAuthModal('login')">🔑 Đăng nhập ngay</button>
+            <button class="btn-outline btn-sm" onclick="app.openAuthModal('register')">✨ Đăng ký tài khoản</button>
+          </div>`;
+      }
+    }
+    if (histSec) {
+      if (currentUser) {
+        histSec.classList.remove("hidden");
+        histSec.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 style="margin:0; font-size:16px;">📜 Lịch sử làm bài của ${escapeHtml(currentUser.displayName || currentUser.username)}</h3>
+              <div style="font-size:12.5px; color:var(--text-muted);">Hiển thị các đề bạn đã hoàn thành gần nhất (lưu riêng theo tài khoản).</div>
+            </div>
+            <button class="btn-outline btn-sm" onclick="app.syncToCloud(true)">🔄 Đồng bộ ngay</button>
+          </div>${renderHistoryRowsHtml(8)}`;
+      } else {
+        histSec.classList.add("hidden");
+        histSec.innerHTML = "";
+      }
     }
   }
 
   function updateAuthHeaderUI() {
     const btn = document.getElementById("authHeaderBtn");
     const lbl = document.getElementById("authHeaderLabel");
-    if (!btn || !lbl) return;
-    if (currentUser) {
-      btn.classList.add("logged-in");
-      lbl.textContent = currentUser.displayName || currentUser.username;
-      btn.title = "Đã đăng nhập & lưu tiến trình trên Database";
-    } else {
-      btn.classList.remove("logged-in");
-      lbl.textContent = "Đăng nhập";
-      btn.title = "Đăng nhập hoặc đăng ký để lưu tiến trình lên Database";
+    if (btn && lbl) {
+      if (currentUser) {
+        btn.classList.add("logged-in");
+        lbl.textContent = currentUser.displayName || currentUser.username;
+        btn.title = "Đã đăng nhập & lưu tiến trình riêng trên " + storageLabel;
+      } else {
+        btn.classList.remove("logged-in");
+        lbl.textContent = "Đăng nhập";
+        btn.title = "Đăng nhập hoặc đăng ký để làm bài và lưu lịch sử riêng";
+      }
     }
+    renderDashboardAuthAndHistory();
   }
 
   function setAuthError(msg) {
@@ -94,36 +241,51 @@
     document.getElementById("authTabLogin")?.classList.toggle("active", mode === "login");
     document.getElementById("authTabRegister")?.classList.toggle("active", mode === "register");
     document.getElementById("authDisplayNameField")?.classList.toggle("hidden", mode !== "register");
-    const submitBtn = document.getElementById("authSubmitBtn");
-    if (submitBtn) {
-      submitBtn.textContent = mode === "register" ? "✨ Tạo tài khoản mới" : "🔑 Đăng nhập ngay";
-    }
+    const btn = document.getElementById("authSubmitBtn");
+    if (btn) btn.textContent = mode === "register" ? "✨ Tạo tài khoản & Vào học ngay" : "🔑 Đăng nhập ngay";
   }
 
-  function openAuthModal() {
+  function openAuthModal(preferTab, reasonMsg) {
     const modal = document.getElementById("authModal");
     if (!modal) return;
     setAuthError("");
+    if (preferTab === "login" || preferTab === "register") authMode = preferTab;
     const loggedOut = document.getElementById("authLoggedOutBox");
     const loggedIn = document.getElementById("authLoggedInBox");
     const notice = document.getElementById("authDbNotice");
+    const reasonEl = document.getElementById("authGateReason");
 
     if (currentUser) {
       loggedOut?.classList.add("hidden");
       loggedIn?.classList.remove("hidden");
       const nEl = document.getElementById("authProfileName");
       const uEl = document.getElementById("authProfileUser");
+      const hBox = document.getElementById("authModalHistoryBox");
       if (nEl) nEl.textContent = currentUser.displayName || currentUser.username;
       if (uEl) uEl.textContent = "@" + currentUser.username;
+      if (hBox) hBox.innerHTML = `<div style="font-weight:700; font-size:13px; margin-bottom:6px;">📜 Lịch sử nộp bài gần đây:</div>` + renderHistoryRowsHtml(5);
     } else {
       loggedOut?.classList.remove("hidden");
       loggedIn?.classList.add("hidden");
       setAuthTab(authMode);
-      if (notice && !dbApiAvailable) {
-        notice.innerHTML = "ℹ️ Đang mở ở chế độ <strong>cục bộ (offline)</strong>. Sau khi bạn đưa web lên <strong>Vercel + gắn Neon Postgres</strong>, mọi người sẽ đăng ký/đăng nhập và lưu dữ liệu trực tiếp vào Database 24/7!";
+      if (reasonEl) {
+        if (reasonMsg) {
+          reasonEl.textContent = reasonMsg;
+          reasonEl.classList.remove("hidden");
+        } else {
+          reasonEl.classList.add("hidden");
+        }
+      }
+      if (notice) {
+        notice.innerHTML = dbApiAvailable
+          ? `Mỗi người dùng có tài khoản riêng. Toàn bộ điểm số, lịch sử làm bài &amp; Flashcard được lưu riêng biệt trên <strong>${escapeHtml(storageLabel)}</strong>.`
+          : "ℹ️ Đang mở ở chế độ cục bộ chưa kết nối máy chủ lưu trữ. Vui lòng mở qua link web chính thức <strong>https://duciuoi.vercel.app</strong> để đăng nhập!";
       }
     }
     modal.classList.remove("hidden");
+    if (!currentUser) {
+      setTimeout(() => document.getElementById("authUsername")?.focus(), 60);
+    }
   }
 
   function closeAuthModal() {
@@ -135,40 +297,72 @@
       const resp = await fetch("/api/auth/me", { credentials: "same-origin" });
       if (!resp.ok) {
         dbApiAvailable = false;
+        currentUser = null;
+        authChecked = true;
         updateAuthHeaderUI();
         return;
       }
       const data = await resp.json();
       dbApiAvailable = Boolean(data.dbReady);
+      if (data.storage && data.storage !== "none") storageLabel = data.storage;
       currentUser = data.user || null;
-      updateAuthHeaderUI();
+      authChecked = true;
       if (currentUser) {
         await pullProgressFromCloud();
+        updateAuthHeaderUI();
+        if (pendingProtectedView) {
+          const v = pendingProtectedView;
+          pendingProtectedView = null;
+          navigate(v);
+        }
+      } else {
+        state = makeFreshState();
+        updateAuthHeaderUI();
+        updateGlobalStats();
+        if (PROTECTED_VIEWS.has(state.currentView)) {
+          navigate("dashboard");
+        }
       }
     } catch {
       dbApiAvailable = false;
       currentUser = null;
+      authChecked = true;
       updateAuthHeaderUI();
     }
   }
 
   async function pullProgressFromCloud() {
+    if (!currentUser) return;
+    const fresh = makeFreshState();
+    fresh.currentView = state.currentView;
+    fresh.currentSetId = state.currentSetId;
+    fresh.listenPart = state.listenPart;
+    fresh.readPart = state.readPart;
     try {
       const resp = await fetch("/api/progress", { credentials: "same-origin" });
-      if (!resp.ok) return;
-      const remote = await resp.json();
-      // Merge cloud progress with any local unsaved progress
-      state.answers = Object.assign({}, state.answers, remote.answers || {});
-      state.learnedWords = Object.assign({}, state.learnedWords, remote.learnedWords || {});
-      state.writingDrafts = Object.assign({}, state.writingDrafts, remote.writingDrafts || {});
-      state.submittedParts = Object.assign({}, state.submittedParts || {}, remote.submittedParts || {});
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
-      updateGlobalStats();
-      if (state.currentView === "listening") loadListeningPart(state.listenPart, true);
-      if (state.currentView === "reading") loadReadingPart(state.readPart, true);
-      if (state.currentView === "writing") renderWritingView();
-      if (state.currentView === "vocab") refreshVocabView();
-    } catch {}
+      if (resp.ok) {
+        const remote = await resp.json();
+        fresh.answers = remote.answers || {};
+        fresh.learnedWords = remote.learnedWords || {};
+        fresh.writingDrafts = remote.writingDrafts || {};
+        fresh.submittedParts = remote.submittedParts || {};
+        fresh.historyLog = Array.isArray(remote.historyLog) ? remote.historyLog : [];
+      } else {
+        const cached = loadUserLocalCache(currentUser.username);
+        if (cached) Object.assign(fresh, cached);
+      }
+    } catch {
+      const cached = loadUserLocalCache(currentUser.username);
+      if (cached) Object.assign(fresh, cached);
+    }
+    state = fresh;
+    saveUserLocalCache();
+    updateGlobalStats();
+    renderDashboardAuthAndHistory();
+    if (state.currentView === "listening") loadListeningPart(state.listenPart, true);
+    if (state.currentView === "reading") loadReadingPart(state.readPart, true);
+    if (state.currentView === "writing") renderWritingView();
+    if (state.currentView === "vocab") refreshVocabView();
   }
 
   async function syncToCloud(showMessage) {
@@ -183,15 +377,16 @@
           answers: state.answers,
           learnedWords: state.learnedWords,
           writingDrafts: state.writingDrafts,
-          submittedParts: state.submittedParts || {}
+          submittedParts: state.submittedParts || {},
+          historyLog: state.historyLog || []
         })
       });
       if (resp.ok) {
         if (statusEl) {
           const t = new Date().toLocaleTimeString("vi-VN");
-          statusEl.textContent = `☁️ Đã đồng bộ lên Database lúc ${t}.`;
+          statusEl.textContent = `☁️ Đã lưu lịch sử & tiến trình lên ${storageLabel} lúc ${t}.`;
         }
-        if (showMessage) showToast("☁️ Đã lưu tiến trình lên Database thành công!");
+        if (showMessage) showToast(`☁️ Đã đồng bộ lịch sử của ${currentUser.displayName || currentUser.username}!`);
       }
     } catch {
       if (showMessage) showToast("Không thể kết nối máy chủ để đồng bộ.");
@@ -205,7 +400,7 @@
     setAuthError("");
 
     if (!dbApiAvailable) {
-      setAuthError("Chế độ máy cá nhân (server.ps1) chưa kết nối Database. Hãy triển khai lên Vercel và gắn Neon Postgres để bật đăng nhập online.");
+      setAuthError("Hệ thống lưu trữ đám mây chưa sẵn sàng trên môi trường này. Hãy truy cập https://duciuoi.vercel.app.");
       return;
     }
 
@@ -227,15 +422,30 @@
       }
 
       currentUser = data.user;
-      updateAuthHeaderUI();
+      // Luôn reset state về sạch hoàn toàn trước khi tải lịch sử riêng của tài khoản vừa đăng nhập
+      state = makeFreshState();
       if (authMode === "register") {
+        saveUserLocalCache();
         await syncToCloud(false);
-        showToast("🎉 Tạo tài khoản & lưu tiến trình lên Database thành công!");
+        showToast(`🎉 Tạo tài khoản @${currentUser.username} thành công! Lịch sử của bạn sẽ được lưu riêng.`);
       } else {
         await pullProgressFromCloud();
-        showToast(`👋 Xin chào ${currentUser.displayName || currentUser.username}!`);
+        showToast(`👋 Chào mừng ${currentUser.displayName || currentUser.username} quay lại!`);
       }
-      openAuthModal();
+      const pwEl = document.getElementById("authPassword");
+      if (pwEl) pwEl.value = "";
+      updateAuthHeaderUI();
+      closeAuthModal();
+
+      if (pendingProtectedView) {
+        const nextView = pendingProtectedView;
+        pendingProtectedView = null;
+        navigate(nextView);
+      } else if (typeof pendingProtectedAction === "function") {
+        const fn = pendingProtectedAction;
+        pendingProtectedAction = null;
+        fn();
+      }
     } catch {
       setAuthError("Không thể kết nối máy chủ xác thực.");
     } finally {
@@ -244,13 +454,23 @@
   }
 
   async function logoutAccount() {
+    if (syncTimerId) {
+      clearTimeout(syncTimerId);
+      syncTimerId = null;
+    }
     try {
       await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
     } catch {}
+    stopAudio();
     currentUser = null;
+    pendingProtectedView = null;
+    pendingProtectedAction = null;
+    state = makeFreshState();
     updateAuthHeaderUI();
+    updateGlobalStats();
     closeAuthModal();
-    showToast("Đã đăng xuất khỏi tài khoản.");
+    navigate("dashboard");
+    showToast("🚪 Đã đăng xuất. Tài khoản tiếp theo đăng nhập sẽ dùng lịch sử hoàn toàn riêng biệt!");
   }
 
   function showToast(msg) {
@@ -738,6 +958,13 @@
   // ===== ĐIỀU HƯỚNG & THỐNG KÊ =====
   function navigate(viewName) {
     if (viewName === "syllabus") viewName = "dashboard";
+    if (PROTECTED_VIEWS.has(viewName) && !currentUser) {
+      pendingProtectedView = viewName;
+      if (authChecked) {
+        openAuthModal("login", "🔒 Bạn cần đăng nhập (hoặc tạo tài khoản miễn phí) để vào làm bài và lưu lịch sử riêng!");
+      }
+      viewName = "dashboard";
+    }
     stopAudio();
     state.currentView = viewName;
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
@@ -834,6 +1061,7 @@
   }
 
   function resetAllProgress() {
+    if (!requireLogin("🔒 Vui lòng đăng nhập tài khoản của bạn trước.")) return;
     if (!confirm("Bạn có chắc muốn xóa kết quả đã chọn để luyện lại bộ đề từ đầu? (Bản nháp Writing vẫn được giữ)")) return;
     state.answers = {};
     state.submittedParts = {};
@@ -1026,6 +1254,7 @@
     const scopeKey = getScopeKey(curSet.id, skill, partCode);
     state.submittedParts = state.submittedParts || {};
     state.submittedParts[scopeKey] = true;
+    recordExamHistory(curSet, skill, partCode);
     saveState();
     if (skill === "listening") loadListeningPart(partCode, true);
     else loadReadingPart(partCode, true);
@@ -1110,6 +1339,7 @@
   }
 
   function selectMcq(uid, chosenIdx) {
+    if (!requireLogin("🔒 Vui lòng đăng nhập để chọn đáp án và lưu kết quả của riêng bạn!")) return;
     state.answers[uid] = chosenIdx;
     state.submittedParts = state.submittedParts || {};
 
@@ -1124,7 +1354,8 @@
           const qList = getPartQuestionsList(curSet, skill, partCode);
           if (qList.length > 0 && qList.every((q) => typeof state.answers[q.uid] === "number")) {
             state.submittedParts[scopeKey] = true;
-            showToast("🎉 Bạn đã hoàn thành đủ tất cả câu của đề! Đã mở đáp án & giải thích chi tiết.");
+            recordExamHistory(curSet, skill, partCode);
+            showToast("🎉 Bạn đã hoàn thành đủ tất cả câu của đề! Đã lưu điểm vào lịch sử & mở giải thích chi tiết.");
           }
         }
       }
@@ -2124,6 +2355,7 @@
   }
 
   function saveWritingDraft(id, val) {
+    if (!requireLogin("🔒 Vui lòng đăng nhập để làm bài và lưu bản nháp Writing của riêng bạn!")) return;
     state.writingDrafts[id] = val;
     saveState();
     const wcEl = document.getElementById(`wc_${id}`);
@@ -2468,6 +2700,7 @@
   }
 
   function markFlashcard(learned) {
+    if (!requireLogin("🔒 Vui lòng đăng nhập để lưu tiến độ học từ vựng của riêng bạn!")) return;
     if (!filteredVocab.length) return;
     const card = filteredVocab[fcIndex];
     if (learned) {
@@ -2690,7 +2923,9 @@
     if (qPart && /^P[5-7]$/.test(qPart)) state.readPart = qPart;
     if (qTab !== null && !isNaN(parseInt(qTab, 10))) { state.speakTabIdx = parseInt(qTab, 10); state.writeTabIdx = parseInt(qTab, 10); }
     initSetDropdowns();
-    navigate(qView || state.currentView || "dashboard");
+    const initView = qView || "dashboard";
+    if (PROTECTED_VIEWS.has(initView)) pendingProtectedView = initView;
+    navigate("dashboard");
     checkAuthSession();
   }
 
@@ -3163,6 +3398,7 @@
   }
 
   function toggleAiDrawer() {
+    if (!requireLogin("🔒 Vui lòng đăng nhập để sử dụng Trợ lý AI giải đáp bài làm!")) return;
     const dr = document.getElementById("aiDrawer");
     if (!dr) return;
     dr.classList.toggle("hidden");
@@ -3286,6 +3522,7 @@
     resetAllProgress,
     openAuthModal,
     closeAuthModal,
+    openHistoryExam,
     setAuthTab,
     submitAuthForm,
     logoutAccount,

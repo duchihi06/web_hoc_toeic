@@ -1,6 +1,7 @@
+import { metric } from "@vercel/functions";
 import {
   hasDatabaseUrl,
-  ensureSchema,
+  findUserByUsername,
   verifyPassword,
   createSession,
   setSessionCookie,
@@ -9,13 +10,10 @@ import {
 } from "../_db.js";
 
 export default async function handler(req, res) {
-  if (req.method !== "POST") {
-    return sendJson(res, 405, { error: "Method not allowed" });
-  }
-  if (!hasDatabaseUrl()) {
-    return sendJson(res, 503, { error: "Chưa kết nối cơ sở dữ liệu (DATABASE_URL)." });
-  }
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+  if (!hasDatabaseUrl()) return sendJson(res, 503, { error: "Chưa kết nối hệ thống lưu trữ tài khoản." });
 
+  const startedAt = performance.now();
   try {
     const body = await readJsonBody(req);
     const username = String(body.username || "").trim().toLowerCase();
@@ -25,26 +23,23 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu." });
     }
 
-    const sql = await ensureSchema();
-    const rows = await sql`
-      SELECT id, username, display_name, password_hash
-      FROM users
-      WHERE username = ${username}
-      LIMIT 1
-    `;
-    const user = rows[0];
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    const user = await findUserByUsername(username);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      metric("auth.login", 1, { outcome: "invalid_credentials" });
       return sendJson(res, 401, { error: "Sai tên đăng nhập hoặc mật khẩu." });
     }
 
-    const { rawToken, expiresAt } = await createSession(user.id);
+    const { rawToken, expiresAt } = await createSession(user);
     setSessionCookie(res, rawToken, expiresAt);
 
+    metric("auth.login", 1, { outcome: "success" });
+    metric("auth.duration_ms", performance.now() - startedAt, { action: "login", outcome: "success" });
     return sendJson(res, 200, {
-      user: { id: user.id, username: user.username, displayName: user.display_name }
+      user: { id: user.id, username: user.username, displayName: user.displayName }
     });
   } catch (err) {
     console.error("login error:", err);
+    metric("auth.login", 1, { outcome: "error" });
     return sendJson(res, 500, { error: "Lỗi máy chủ khi đăng nhập." });
   }
 }

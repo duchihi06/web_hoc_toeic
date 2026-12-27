@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
+    "@vercel/blob": "^3.0.1",
     "@vercel/functions": "^4.0.8",
     "ws": "^8.23.4"
   }

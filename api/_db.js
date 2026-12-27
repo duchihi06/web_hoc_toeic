@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { neon } from "@neondatabase/serverless";
+import { put, get, del } from "@vercel/blob";
 
 export const SESSION_COOKIE_NAME = "toeic_session";
 const SESSION_DAYS = 30;
@@ -7,18 +8,28 @@ const SESSION_DAYS = 30;
 let _sql = null;
 let _schemaReady = false;
 
-export function hasDatabaseUrl() {
+export function hasPostgresUrl() {
   return Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 }
 
-export function getSql() {
+export function hasBlobStorage() {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+}
+
+export function hasDatabaseUrl() {
+  return hasPostgresUrl() || hasBlobStorage();
+}
+
+export function getStorageBackendName() {
+  if (hasPostgresUrl()) return "Neon Postgres";
+  if (hasBlobStorage()) return "Vercel Cloud Storage";
+  return "none";
+}
+
+function getSql() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-  if (!url) {
-    throw new Error("DATABASE_URL chưa được cấu hình trên Vercel.");
-  }
-  if (!_sql) {
-    _sql = neon(url);
-  }
+  if (!url) throw new Error("DATABASE_URL chưa được cấu hình.");
+  if (!_sql) _sql = neon(url);
   return _sql;
 }
 
@@ -52,15 +63,51 @@ export async function ensureSchema() {
       learned_words JSONB NOT NULL DEFAULT '{}'::jsonb,
       writing_drafts JSONB NOT NULL DEFAULT '{}'::jsonb,
       submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb,
+      history_log JSONB NOT NULL DEFAULT '[]'::jsonb,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
-
   await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb`;
+  await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS history_log JSONB NOT NULL DEFAULT '[]'::jsonb`;
+
   _schemaReady = true;
   return sql;
 }
 
+// ===== PRIVATE VERCEL BLOB HELPERS =====
+function safeBlobKey(str) {
+  return encodeURIComponent(String(str || "").toLowerCase());
+}
+
+async function blobReadJson(pathname) {
+  try {
+    const res = await get(pathname, { access: "private", useCache: false });
+    if (!res || res.statusCode !== 200 || !res.stream) return null;
+    const text = await new Response(res.stream).text();
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    const msg = String(err?.message || "");
+    if (/not found|404/i.test(msg)) return null;
+    throw err;
+  }
+}
+
+async function blobWriteJson(pathname, data) {
+  await put(pathname, JSON.stringify(data), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json; charset=utf-8"
+  });
+}
+
+async function blobDeleteSafe(pathname) {
+  try {
+    await del(pathname);
+  } catch {}
+}
+
+// ===== CRYPTO & COOKIE HELPERS =====
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -78,20 +125,6 @@ export function verifyPassword(password, storedHash) {
 
 export function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
-}
-
-export async function createSession(userId) {
-  const sql = await ensureSchema();
-  const rawToken = crypto.randomBytes(32).toString("hex");
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-
-  await sql`
-    INSERT INTO sessions (token_hash, user_id, expires_at)
-    VALUES (${tokenHash}, ${userId}, ${expiresAt.toISOString()})
-  `;
-
-  return { rawToken, expiresAt };
 }
 
 export function parseCookies(cookieHeader) {
@@ -136,23 +169,217 @@ export function clearSessionCookie(res) {
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
+// ===== UNIFIED REPOSITORY (NEON POSTGRES OR PRIVATE VERCEL BLOB) =====
+export async function findUserByUsername(username) {
+  const uname = String(username || "").trim().toLowerCase();
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const rows = await sql`
+      SELECT id, username, display_name, password_hash, created_at
+      FROM users WHERE username = ${uname} LIMIT 1
+    `;
+    const u = rows[0];
+    if (!u) return null;
+    return { id: u.id, username: u.username, displayName: u.display_name, passwordHash: u.password_hash, createdAt: u.created_at };
+  }
+  if (hasBlobStorage()) {
+    return await blobReadJson(`users/${safeBlobKey(uname)}.json`);
+  }
+  return null;
+}
+
+export async function createUser({ username, displayName, passwordHash }) {
+  const uname = String(username || "").trim().toLowerCase();
+  const dname = String(displayName || uname).trim().slice(0, 60);
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const inserted = await sql`
+      INSERT INTO users (username, display_name, password_hash)
+      VALUES (${uname}, ${dname}, ${passwordHash})
+      RETURNING id, username, display_name, created_at
+    `;
+    const u = inserted[0];
+    await sql`
+      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log)
+      VALUES (${u.id}, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)
+      ON CONFLICT (user_id) DO NOTHING
+    `;
+    return { id: u.id, username: u.username, displayName: u.display_name, createdAt: u.created_at };
+  }
+  if (hasBlobStorage()) {
+    const now = new Date().toISOString();
+    const userObj = {
+      id: "u_" + crypto.randomBytes(8).toString("hex"),
+      username: uname,
+      displayName: dname,
+      passwordHash,
+      createdAt: now
+    };
+    await blobWriteJson(`users/${safeBlobKey(uname)}.json`, userObj);
+    await blobWriteJson(`progress/${safeBlobKey(uname)}.json`, {
+      answers: {},
+      learnedWords: {},
+      writingDrafts: {},
+      submittedParts: {},
+      historyLog: [],
+      updatedAt: now
+    });
+    return { id: userObj.id, username: userObj.username, displayName: userObj.displayName, createdAt: now };
+  }
+  throw new Error("Chưa cấu hình hệ thống lưu trữ đám mây.");
+}
+
+export async function createSession(user) {
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    await sql`
+      INSERT INTO sessions (token_hash, user_id, expires_at)
+      VALUES (${tokenHash}, ${user.id}, ${expiresAt.toISOString()})
+    `;
+    return { rawToken, expiresAt };
+  }
+  if (hasBlobStorage()) {
+    await blobWriteJson(`sessions/${tokenHash}.json`, {
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      expiresAt: expiresAt.toISOString()
+    });
+    return { rawToken, expiresAt };
+  }
+  throw new Error("Chưa cấu hình hệ thống lưu trữ phiên đăng nhập.");
+}
+
 export async function getSessionUser(req) {
   if (!hasDatabaseUrl()) return null;
   const cookies = parseCookies(req.headers.cookie || "");
   const rawToken = cookies[SESSION_COOKIE_NAME];
   if (!rawToken) return null;
-
-  const sql = await ensureSchema();
   const tokenHash = hashToken(rawToken);
-  const rows = await sql`
-    SELECT u.id, u.username, u.display_name, u.created_at
-    FROM sessions s
-    JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ${tokenHash}
-      AND s.expires_at > NOW()
-    LIMIT 1
-  `;
-  return rows[0] || null;
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const rows = await sql`
+      SELECT u.id, u.username, u.display_name, u.created_at
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ${tokenHash}
+        AND s.expires_at > NOW()
+      LIMIT 1
+    `;
+    const u = rows[0];
+    return u ? { id: u.id, username: u.username, displayName: u.display_name } : null;
+  }
+  if (hasBlobStorage()) {
+    const sess = await blobReadJson(`sessions/${tokenHash}.json`);
+    if (!sess || !sess.username) return null;
+    if (sess.expiresAt && new Date(sess.expiresAt).getTime() <= Date.now()) {
+      await blobDeleteSafe(`sessions/${tokenHash}.json`);
+      return null;
+    }
+    return { id: sess.userId, username: sess.username, displayName: sess.displayName || sess.username };
+  }
+  return null;
+}
+
+export async function deleteSessionByRequest(req) {
+  if (!hasDatabaseUrl()) return;
+  const cookies = parseCookies(req.headers.cookie || "");
+  const rawToken = cookies[SESSION_COOKIE_NAME];
+  if (!rawToken) return;
+  const tokenHash = hashToken(rawToken);
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    await sql`DELETE FROM sessions WHERE token_hash = ${tokenHash}`;
+    return;
+  }
+  if (hasBlobStorage()) {
+    await blobDeleteSafe(`sessions/${tokenHash}.json`);
+  }
+}
+
+export async function getUserProgress(user) {
+  const empty = { answers: {}, learnedWords: {}, writingDrafts: {}, submittedParts: {}, historyLog: [], updatedAt: null };
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const rows = await sql`
+      SELECT answers, learned_words, writing_drafts, submitted_parts, history_log, updated_at
+      FROM user_progress WHERE user_id = ${user.id} LIMIT 1
+    `;
+    const row = rows[0];
+    if (!row) return empty;
+    return {
+      answers: row.answers || {},
+      learnedWords: row.learned_words || {},
+      writingDrafts: row.writing_drafts || {},
+      submittedParts: row.submitted_parts || {},
+      historyLog: Array.isArray(row.history_log) ? row.history_log : [],
+      updatedAt: row.updated_at || null
+    };
+  }
+  if (hasBlobStorage()) {
+    const data = await blobReadJson(`progress/${safeBlobKey(user.username)}.json`);
+    if (!data) return empty;
+    return {
+      answers: data.answers || {},
+      learnedWords: data.learnedWords || {},
+      writingDrafts: data.writingDrafts || {},
+      submittedParts: data.submittedParts || {},
+      historyLog: Array.isArray(data.historyLog) ? data.historyLog : [],
+      updatedAt: data.updatedAt || null
+    };
+  }
+  return empty;
+}
+
+export async function saveUserProgress(user, payload) {
+  const answers = payload.answers && typeof payload.answers === "object" ? payload.answers : {};
+  const learnedWords = payload.learnedWords && typeof payload.learnedWords === "object" ? payload.learnedWords : {};
+  const writingDrafts = payload.writingDrafts && typeof payload.writingDrafts === "object" ? payload.writingDrafts : {};
+  const submittedParts = payload.submittedParts && typeof payload.submittedParts === "object" ? payload.submittedParts : {};
+  const historyLog = Array.isArray(payload.historyLog) ? payload.historyLog.slice(0, 80) : [];
+  const savedAt = new Date().toISOString();
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    await sql`
+      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log, updated_at)
+      VALUES (
+        ${user.id},
+        ${JSON.stringify(answers)}::jsonb,
+        ${JSON.stringify(learnedWords)}::jsonb,
+        ${JSON.stringify(writingDrafts)}::jsonb,
+        ${JSON.stringify(submittedParts)}::jsonb,
+        ${JSON.stringify(historyLog)}::jsonb,
+        NOW()
+      )
+      ON CONFLICT (user_id) DO UPDATE SET
+        answers = EXCLUDED.answers,
+        learned_words = EXCLUDED.learned_words,
+        writing_drafts = EXCLUDED.writing_drafts,
+        submitted_parts = EXCLUDED.submitted_parts,
+        history_log = EXCLUDED.history_log,
+        updated_at = NOW()
+    `;
+    return savedAt;
+  }
+  if (hasBlobStorage()) {
+    await blobWriteJson(`progress/${safeBlobKey(user.username)}.json`, {
+      answers,
+      learnedWords,
+      writingDrafts,
+      submittedParts,
+      historyLog,
+      updatedAt: savedAt
+    });
+    return savedAt;
+  }
+  throw new Error("Chưa kết nối hệ thống lưu trữ.");
 }
 
 export async function readJsonBody(req) {

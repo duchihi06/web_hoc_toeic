@@ -1,6 +1,8 @@
+import { metric } from "@vercel/functions";
 import {
   hasDatabaseUrl,
-  ensureSchema,
+  findUserByUsername,
+  createUser,
   hashPassword,
   createSession,
   setSessionCookie,
@@ -9,13 +11,10 @@ import {
 } from "../_db.js";
 
 export default async function handler(req, res) {
-  if (req.method !== "POST") {
-    return sendJson(res, 405, { error: "Method not allowed" });
-  }
-  if (!hasDatabaseUrl()) {
-    return sendJson(res, 503, { error: "Chưa kết nối cơ sở dữ liệu (DATABASE_URL). Vui lòng gắn Neon Postgres trên Vercel." });
-  }
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+  if (!hasDatabaseUrl()) return sendJson(res, 503, { error: "Chưa kết nối hệ thống lưu trữ tài khoản." });
 
+  const startedAt = performance.now();
   try {
     const body = await readJsonBody(req);
     const username = String(body.username || "").trim().toLowerCase();
@@ -29,34 +28,25 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: "Mật khẩu phải có ít nhất 6 ký tự." });
     }
 
-    const sql = await ensureSchema();
-    const existing = await sql`SELECT id FROM users WHERE username = ${username} LIMIT 1`;
-    if (existing.length > 0) {
+    const existing = await findUserByUsername(username);
+    if (existing) {
+      metric("auth.register", 1, { outcome: "conflict" });
       return sendJson(res, 409, { error: "Tên đăng nhập này đã có người sử dụng." });
     }
 
     const passwordHash = hashPassword(password);
-    const inserted = await sql`
-      INSERT INTO users (username, display_name, password_hash)
-      VALUES (${username}, ${displayName || username}, ${passwordHash})
-      RETURNING id, username, display_name, created_at
-    `;
-    const user = inserted[0];
-
-    await sql`
-      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts)
-      VALUES (${user.id}, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb)
-      ON CONFLICT (user_id) DO NOTHING
-    `;
-
-    const { rawToken, expiresAt } = await createSession(user.id);
+    const user = await createUser({ username, displayName: displayName || username, passwordHash });
+    const { rawToken, expiresAt } = await createSession(user);
     setSessionCookie(res, rawToken, expiresAt);
 
+    metric("auth.register", 1, { outcome: "success" });
+    metric("auth.duration_ms", performance.now() - startedAt, { action: "register", outcome: "success" });
     return sendJson(res, 201, {
-      user: { id: user.id, username: user.username, displayName: user.display_name }
+      user: { id: user.id, username: user.username, displayName: user.displayName }
     });
   } catch (err) {
     console.error("register error:", err);
+    metric("auth.register", 1, { outcome: "error" });
     return sendJson(res, 500, { error: "Lỗi máy chủ khi đăng ký tài khoản." });
   }
 }
