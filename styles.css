@@ -2815,3 +2815,177 @@ kbd {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ===== PHÂN NHÓM TỪ VỰNG THEO KỸ NĂNG (LISTENING/READING...) • TỪNG PART • CHỦ ĐỀ ===== */
+.vocab-cat-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+.vocab-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+.vocab-mode-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.vocab-mode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f8fafc;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.vmode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-body);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.vmode-btn:hover {
+  background: #eef2ff;
+  color: var(--primary);
+}
+.vmode-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(159, 18, 57, 0.22);
+}
+
+.vocab-sections-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.vocab-sec-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 13px;
+  padding: 15px 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+.vocab-sec-card.tone-listen { border-left-color: #0284c7; }
+.vocab-sec-card.tone-read   { border-left-color: #4f46e5; }
+.vocab-sec-card.tone-speak  { border-left-color: #be123c; }
+.vocab-sec-card.tone-write  { border-left-color: #d97706; }
+.vocab-sec-card.tone-topic  { border-left-color: #059669; }
+
+.vocab-sec-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.vocab-sec-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vocab-sec-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.vocab-sec-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vocab-sec-progress {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+.vocab-subpart-divider {
+  margin: 12px 0 8px;
+  padding: 5px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.vocab-subpart-divider:first-child {
+  margin-top: 0;
+}
+.vocab-sec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+}
+.vq-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 5px;
+}
+.vq-ipa {
+  font-size: 11.5px;
+  color: #64748b;
+  font-family: "JetBrains Mono", monospace;
+}
+.vq-topic-tag {
+  font-size: 11px;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.vocab-expand-btn {
+  margin-top: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.vocab-expand-btn:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+}

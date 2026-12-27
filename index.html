@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TOEIC cùng mduc — Luyện đề 4 kỹ năng ETS & Flashcard</title>
-  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: 55 bộ đề ETS 2027/2024/2023/2022/2021/2020 (1.650 câu Part 5), Cloud MP3 mọi thiết bị, hình ảnh HD, 240 Flashcard chia nhóm & Trợ lý AI." />
+  <meta name="description" content="Nền tảng ôn thi TOEIC 4 Kỹ Năng ETS giao diện nền trắng gọn gàng: 55 bộ đề ETS 2027/2024/2023/2022/2021/2020 (1.650 câu Part 5), Cloud MP3 mọi thiết bị, hình ảnh HD, 260 Flashcard chia nhóm & Trợ lý AI." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261226c" />
+  <link rel="stylesheet" href="styles.css?v=20261226e" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,7 +36,7 @@
           <div class="sb-p-title">📊 Tiến độ của bạn</div>
           <div class="sb-p-row"><span>Câu đã làm:</span><strong id="sbDoneCount">0</strong></div>
           <div class="sb-p-row"><span>Tỷ lệ đúng:</span><strong id="sbCorrectPct" class="text-success">0%</strong></div>
-          <div class="sb-p-row"><span>Từ đã thuộc:</span><strong id="sbVocabCount" class="text-accent">0 / 240</strong></div>
+          <div class="sb-p-row"><span>Từ đã thuộc:</span><strong id="sbVocabCount" class="text-accent">0 / 260</strong></div>
         </div>
       </div>
     </aside>
@@ -92,11 +92,11 @@
                   <div class="kpi-lbl">Độ chính xác</div>
                 </div>
                 <div class="kpi-item">
-                  <div class="kpi-val text-primary" id="dashVocabCount">0 / 240</div>
+                  <div class="kpi-val text-primary" id="dashVocabCount">0 / 260</div>
                   <div class="kpi-lbl">Thẻ đã thuộc</div>
                 </div>
               </div>
-              <div class="kpi-note">Tổng cộng <strong>1.650 câu Part 5 gốc</strong> • <strong>55 bộ đề ETS</strong> • <strong>240 Flashcard</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
+              <div class="kpi-note">Tổng cộng <strong>1.650 câu Part 5 gốc</strong> • <strong>55 bộ đề ETS</strong> • <strong>260 Flashcard</strong> • <strong>11 câu Speaking</strong> • <strong>8 câu Writing</strong>.</div>
             </div>
           </div>
 
@@ -239,31 +239,34 @@
             </div>
           </div>
 
-          <!-- Nhóm chủ đề Flashcard bấm nhanh 1 chạm -->
-          <div class="ai-quick-chips" style="margin-bottom:12px;" id="vocabGroupChips">
-            <button class="ai-chip active" data-topic="ALL" data-label="Tất cả" onclick="app.pickVocabTopic('ALL')">Tất cả (240)</button>
-            <button class="ai-chip" data-topic="Business & Contracts" data-label="Hợp đồng & Kinh doanh" onclick="app.pickVocabTopic('Business & Contracts')">Hợp đồng & Kinh doanh</button>
-            <button class="ai-chip" data-topic="Office & HR" data-label="Văn phòng & Nhân sự" onclick="app.pickVocabTopic('Office & HR')">Văn phòng & Nhân sự</button>
-            <button class="ai-chip" data-topic="Marketing & Sales" data-label="Tiếp thị & Bán hàng" onclick="app.pickVocabTopic('Marketing & Sales')">Tiếp thị & Bán hàng</button>
-            <button class="ai-chip" data-topic="Finance & Banking" data-label="Tài chính & Ngân hàng" onclick="app.pickVocabTopic('Finance & Banking')">Tài chính & Ngân hàng</button>
-            <button class="ai-chip" data-topic="Travel & Logistics" data-label="Du lịch & Vận tải" onclick="app.pickVocabTopic('Travel & Logistics')">Du lịch & Vận tải</button>
-            <button class="ai-chip" data-topic="Manufacturing & Tech" data-label="Sản xuất & Công nghệ" onclick="app.pickVocabTopic('Manufacturing & Tech')">Sản xuất & Công nghệ</button>
-            <button class="ai-chip" data-topic="Dining & Healthcare" data-label="Ẩm thực & Y tế" onclick="app.pickVocabTopic('Dining & Healthcare')">Ẩm thực & Y tế</button>
+          <!-- Bảng chọn cách phân chia bộ từ vựng: Theo Mục Kỹ năng (Listening/Reading...) • Theo từng Part • Theo Chủ đề -->
+          <div class="vocab-cat-card">
+            <div class="vocab-mode-row">
+              <span class="vocab-mode-label">🗂️ Chọn cách phân chia từ vựng:</span>
+              <div class="vocab-mode-tabs" id="vocabTopModeTabs">
+                <button class="vmode-btn active" data-vmode="SKILL" onclick="app.setVocabGroupMode('SKILL')">🎧 Theo Mục (Listening / Reading...)</button>
+                <button class="vmode-btn" data-vmode="PART" onclick="app.setVocabGroupMode('PART')">📌 Theo từng Part (P1 → P7)</button>
+                <button class="vmode-btn" data-vmode="TOPIC" onclick="app.setVocabGroupMode('TOPIC')">🏷️ Theo Chủ đề (7 nhóm)</button>
+              </div>
+            </div>
+            <div class="ai-quick-chips" id="vocabGroupChips"></div>
           </div>
           <div class="toolbar-card">
             <div class="toolbar-group">
-              <label>📌 Phần:</label>
+              <label>📌 Mục / Part:</label>
               <select id="vocabPartFilter" onchange="app.onVocabFilterChange()">
-                <option value="ALL">Tất cả (4 Kỹ năng)</option>
-                <option value="P1">Part 1 – Tả tranh</option>
-                <option value="P2">Part 2 – Hỏi đáp</option>
-                <option value="P3">Part 3 – Hội thoại</option>
-                <option value="P4">Part 4 – Độc thoại</option>
-                <option value="P5">Part 5 – Ngữ pháp</option>
-                <option value="P6">Part 6 – Điền đoạn</option>
-                <option value="P7">Part 7 – Đọc hiểu</option>
-                <option value="SPK">Speaking</option>
-                <option value="WRT">Writing</option>
+                <option value="ALL">Tất cả (Đủ 4 Kỹ năng)</option>
+                <option value="SKILL_LISTENING">🎧 Mục Listening (Trọn bộ P1–P4)</option>
+                <option value="SKILL_READING">📖 Mục Reading (Trọn bộ P5–P7)</option>
+                <option value="P1">↳ Listening • Part 1 – Tả tranh</option>
+                <option value="P2">↳ Listening • Part 2 – Hỏi đáp</option>
+                <option value="P3">↳ Listening • Part 3 – Hội thoại</option>
+                <option value="P4">↳ Listening • Part 4 – Độc thoại</option>
+                <option value="P5">↳ Reading • Part 5 – Điền câu ngắn</option>
+                <option value="P6">↳ Reading • Part 6 – Điền đoạn văn</option>
+                <option value="P7">↳ Reading • Part 7 – Đọc hiểu</option>
+                <option value="SPK">🎙️ Mục Speaking (Câu 1–11)</option>
+                <option value="WRT">✍️ Mục Writing (Câu 1–8)</option>
               </select>
 
               <label>🏷️ Chủ đề:</label>
@@ -293,7 +296,7 @@
 
           <div class="flashcard-stage" id="flashcardStage">
             <div class="fc-top-meta">
-              <span id="fcIndexLabel" class="fc-counter">Thẻ 1 / 240</span>
+              <span id="fcIndexLabel" class="fc-counter">Thẻ 1 / 260</span>
               <span id="fcMasteryBadge" class="status-pill">Chưa thuộc</span>
             </div>
             <div class="flashcard-3d" id="flashcard3D" onclick="app.flipFlashcard()">
@@ -329,11 +332,22 @@
           </div>
 
           <div class="card" style="margin-top: 24px;">
-            <div class="list-header-row">
-              <h3 class="card-title" style="margin:0;">📑 Tra nhanh từ vựng trong bộ đang lọc</h3>
-              <input type="text" id="vocabSearchInput" class="search-input" placeholder="🔍 Gõ từ tiếng Anh hoặc nghĩa tiếng Việt..." oninput="app.renderVocabQuickList()" />
+            <div class="list-header-row" style="margin-bottom:10px;">
+              <div>
+                <h3 class="card-title" style="margin:0;">📑 Danh sách từ vựng phân chia theo nhóm</h3>
+                <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Bấm vào từ bất kỳ để lật thẻ học ngay, hoặc bấm <strong>"🃏 Học nhóm này"</strong> ở từng mục.</div>
+              </div>
+              <input type="text" id="vocabSearchInput" class="search-input" placeholder="🔍 Tìm từ tiếng Anh, nghĩa Việt, chủ đề..." oninput="app.renderVocabQuickList()" />
             </div>
-            <div id="vocabQuickGrid" class="vocab-quick-grid"></div>
+            <div class="vocab-mode-row" style="margin-bottom:16px;">
+              <div class="vocab-mode-tabs" id="vocabBottomModeTabs">
+                <button class="vmode-btn active" data-vmode="SKILL" onclick="app.setVocabGroupMode('SKILL')">🎧 Chia theo Mục (Listening / Reading / Speaking / Writing)</button>
+                <button class="vmode-btn" data-vmode="PART" onclick="app.setVocabGroupMode('PART')">📌 Chia theo từng Part (Part 1 → Part 7)</button>
+                <button class="vmode-btn" data-vmode="TOPIC" onclick="app.setVocabGroupMode('TOPIC')">🏷️ Chia theo Chủ đề (7 chủ đề)</button>
+              </div>
+              <button class="btn-outline btn-sm" id="vocabResetFilterBtn" style="display:none;" onclick="app.resetVocabFilters()">↺ Hiện đầy đủ tất cả 260 từ</button>
+            </div>
+            <div id="vocabQuickGrid" class="vocab-sections-stack"></div>
           </div>
         </section>
         <!-- 8. TRỢ LÝ AI GIẢI ĐÁP BÀI LÀM -->
@@ -447,21 +461,21 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="vocab.js?v=20261226c"></script>
-  <script src="data_ets2027_t1.js?v=20261226c"></script>
-  <script src="data_ets2027_t2.js?v=20261226c"></script>
-  <script src="data_ets2027_t3.js?v=20261226c"></script>
-  <script src="data_ets2027_t4.js?v=20261226c"></script>
-  <script src="data_ets2027_t5.js?v=20261226c"></script>
-  <script src="data_ets2027_t6.js?v=20261226c"></script>
-  <script src="data_ets2027_t7.js?v=20261226c"></script>
-  <script src="data_ets2027_t8.js?v=20261226c"></script>
-  <script src="data_ets2027_t9.js?v=20261226c"></script>
-  <script src="data_ets2027_t10.js?v=20261226c"></script>
-  <script src="data_ets2024.js?v=20261226c"></script>
+  <script src="vocab.js?v=20261226e"></script>
+  <script src="data_ets2027_t1.js?v=20261226e"></script>
+  <script src="data_ets2027_t2.js?v=20261226e"></script>
+  <script src="data_ets2027_t3.js?v=20261226e"></script>
+  <script src="data_ets2027_t4.js?v=20261226e"></script>
+  <script src="data_ets2027_t5.js?v=20261226e"></script>
+  <script src="data_ets2027_t6.js?v=20261226e"></script>
+  <script src="data_ets2027_t7.js?v=20261226e"></script>
+  <script src="data_ets2027_t8.js?v=20261226e"></script>
+  <script src="data_ets2027_t9.js?v=20261226e"></script>
+  <script src="data_ets2027_t10.js?v=20261226e"></script>
+  <script src="data_ets2024.js?v=20261226e"></script>
   <script src="data_ets2024_t2.js"></script>
-  <script src="data_ets2024_t3.js?v=20261226c"></script>
-  <script src="data_ets2024_t4.js?v=20261226d"></script>
+  <script src="data_ets2024_t3.js?v=20261226e"></script>
+  <script src="data_ets2024_t4.js?v=20261226e"></script>
   <script src="data_ets2024_t5.js"></script>
   <script src="data_ets2024_t6.js"></script>
   <script src="data_ets2024_t7.js"></script>
@@ -503,8 +517,8 @@
   <script src="data_ets2020_t8.js"></script>
   <script src="data_ets2020_t9.js"></script>
   <script src="data_ets2020_t10.js"></script>
-  <script src="data_sw.js?v=20261226c"></script>
-  <script src="app.js?v=20261226c"></script>
+  <script src="data_sw.js?v=20261226e"></script>
+  <script src="app.js?v=20261226e"></script>
   <div id="globalAudioPill" class="global-audio-pill hidden"><span id="globalAudioPillText">🔊 Đang phát Audio...</span><button onclick="app.stopAudio()">⏹ Dừng</button></div>
   <audio id="toeicCloudAudio" preload="auto" playsinline style="display:none"></audio>
 </body>

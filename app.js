@@ -2208,25 +2208,160 @@
     </div>`;
   }
 
-  // ===== FLASHCARD TỪ VỰNG 3D (FLASHCARD 3D) =====
-  function updateVocabTopicChipsUI() {
-    const topicVal = document.getElementById("vocabTopicFilter")?.value || "ALL";
-    const allVocab = window.VOCAB || [];
-    const counts = { ALL: allVocab.length };
-    allVocab.forEach((v) => { counts[v.topic] = (counts[v.topic] || 0) + 1; });
-    document.querySelectorAll("#vocabGroupChips .ai-chip").forEach((btn) => {
-      const t = btn.getAttribute("data-topic") || "ALL";
-      const baseLabel = btn.getAttribute("data-label") || btn.textContent.replace(/\s*\(\d+\)\s*$/, "");
-      btn.setAttribute("data-label", baseLabel);
-      btn.textContent = `${baseLabel} (${counts[t] || 0})`;
-      btn.classList.toggle("active", t === topicVal);
+  // ===== FLASHCARD TỪ VỰNG 3D & PHÂN NHÓM 3 CHẾ ĐỘ (MỤC KỸ NĂNG • TỪNG PART • CHỦ ĐỀ) =====
+  let vocabGroupMode = "SKILL"; // "SKILL" | "PART" | "TOPIC"
+  const expandedVocabSecs = {};
+
+  const VOCAB_SKILL_DEFS = [
+    { key: "SKILL_LISTENING", chip: "🎧 Mục Listening (P1–P4)", title: "🎧 Mục Listening — Từ vựng Nghe hiểu (Part 1 – Part 4)", sub: "Đặc trị từ khóa tả tranh P1, bẫy hỏi–đáp P2, hội thoại P3 & bài nói P4", parts: ["P1", "P2", "P3", "P4"], tone: "tone-listen" },
+    { key: "SKILL_READING",   chip: "📖 Mục Reading (P5–P7)",   title: "📖 Mục Reading — Từ vựng Đọc hiểu & Ngữ pháp (Part 5 – Part 7)", sub: "Từ vựng & collocation cốt lõi trích trực tiếp từ đề ETS 2020–2027", parts: ["P5", "P6", "P7"], tone: "tone-read" },
+    { key: "SPK",             chip: "🎙️ Mục Speaking",         title: "🎙️ Mục Speaking — Từ vựng & Cụm diễn đạt Nói (Câu 1 – 11)", sub: "Cụm từ tả tranh, trả lời bảng thông tin & nêu quan điểm Band 160–200", parts: ["SPK"], tone: "tone-speak" },
+    { key: "WRT",             chip: "✍️ Mục Writing",          title: "✍️ Mục Writing — Từ vựng & Collocation Viết (Câu 1 – 8)", sub: "Mẫu từ viết Email doanh nghiệp & bài luận Opinion Essay 300+ từ", parts: ["WRT"], tone: "tone-write" }
+  ];
+
+  const VOCAB_PART_DEFS = [
+    { code: "P1",  chip: "Part 1 – Tả tranh",    skillLabel: "🎧 Listening • Part 1", title: "🎧 Part 1: Mô tả tranh (Photographs)", sub: "Động từ chỉ hành động, trạng thái đồ vật & bối cảnh ngoài trời/văn phòng", tone: "tone-listen" },
+    { code: "P2",  chip: "Part 2 – Hỏi đáp",     skillLabel: "🎧 Listening • Part 2", title: "🎧 Part 2: Hỏi – Đáp (Question–Response)", sub: "Từ khóa câu hỏi Wh-, lịch hẹn, thiết bị văn phòng & nhân sự", tone: "tone-listen" },
+    { code: "P3",  chip: "Part 3 – Hội thoại",   skillLabel: "🎧 Listening • Part 3", title: "🎧 Part 3: Hội thoại ngắn (Conversations)", sub: "Từ vựng giao tiếp công sở, đặt hàng, sự cố & biểu đồ", tone: "tone-listen" },
+    { code: "P4",  chip: "Part 4 – Độc thoại",   skillLabel: "🎧 Listening • Part 4", title: "🎧 Part 4: Bài nói & Thông báo (Talks)", sub: "Thông báo sân bay/nhà ga, bản tin, hướng dẫn tham quan & sự kiện", tone: "tone-listen" },
+    { code: "P5",  chip: "Part 5 – Điền câu",    skillLabel: "📖 Reading • Part 5",   title: "📖 Part 5: Điền câu ngắn (Incomplete Sentences)", sub: "Từ loại, giới từ, liên từ & collocation ăn điểm nhanh trong 20 giây", tone: "tone-read" },
+    { code: "P6",  chip: "Part 6 – Điền đoạn",   skillLabel: "📖 Reading • Part 6",   title: "📖 Part 6: Điền đoạn văn (Text Completion)", sub: "Từ vựng mạch văn Email, thông báo nội bộ & hợp đồng", tone: "tone-read" },
+    { code: "P7",  chip: "Part 7 – Đọc hiểu",    skillLabel: "📖 Reading • Part 7",   title: "📖 Part 7: Đọc hiểu (Single & Multiple Passages)", sub: "Từ khóa đồng nghĩa (paraphrase) trong quảng cáo, bài báo & chuỗi email", tone: "tone-read" },
+    { code: "SPK", chip: "🎙️ Speaking",          skillLabel: "🎙️ Speaking (Câu 1–11)", title: "🎙️ Speaking: Luyện Nói TOEIC (Câu 1 – 11)", sub: "Từ vựng mô tả vị trí tranh, đề xuất giải pháp & lập luận nói", tone: "tone-speak" },
+    { code: "WRT", chip: "✍️ Writing",           skillLabel: "✍️ Writing (Câu 1–8)",   title: "✍️ Writing: Luyện Viết TOEIC (Câu 1 – 8)", sub: "Từ nối học thuật, mở/kết Email trang trọng & từ vựng Essay điểm tối đa", tone: "tone-write" }
+  ];
+
+  const VOCAB_TOPIC_DEFS = [
+    { key: "Office & HR",          vi: "🏢 Văn phòng & Nhân sự",     shortVi: "Văn phòng & NS",   sub: "Tuyển dụng, đào tạo, thăng chức, họp hành & quy định công sở" },
+    { key: "Business & Contracts", vi: "🤝 Hợp đồng & Kinh doanh",   shortVi: "Hợp đồng & KD",    sub: "Đàm phán, sáp nhập, điều khoản pháp lý, bảo hành & đối tác" },
+    { key: "Manufacturing & Tech", vi: "⚙️ Sản xuất & Công nghệ",    shortVi: "Sản xuất & CN",    sub: "Dây chuyền nhà máy, kiểm định chất lượng, phần mềm & bảo trì" },
+    { key: "Marketing & Sales",    vi: "📣 Tiếp thị & Bán hàng",     shortVi: "Tiếp thị & BH",    sub: "Chiến dịch quảng bá, khảo sát khách hàng, bán lẻ & khuyến mãi" },
+    { key: "Finance & Banking",    vi: "💰 Tài chính & Ngân hàng",   shortVi: "Tài chính & NH",   sub: "Ngân sách, doanh thu, kiểm toán, hoàn phí, đầu tư & hóa đơn" },
+    { key: "Travel & Logistics",   vi: "✈️ Du lịch & Vận tải",       shortVi: "Du lịch & VT",     sub: "Chuyến bay, khách sạn, lịch trình, kho bãi & giao nhận hàng hóa" },
+    { key: "Dining & Healthcare",  vi: "🍽️ Ẩm thực & Y tế",          shortVi: "Ẩm thực & Y tế",   sub: "Nhà hàng, đặt tiệc, thực đơn, phòng khám & chăm sóc sức khỏe" }
+  ];
+
+  function getPartDef(code) {
+    return VOCAB_PART_DEFS.find((p) => p.code === code) || { code, chip: code, skillLabel: code, title: code, sub: "", tone: "tone-read" };
+  }
+
+  function getTopicDef(topicKey) {
+    return VOCAB_TOPIC_DEFS.find((t) => t.key === topicKey) || { key: topicKey, vi: topicKey, shortVi: topicKey, sub: "" };
+  }
+
+  function matchesPartFilter(wordPart, filterVal) {
+    if (!filterVal || filterVal === "ALL") return true;
+    if (filterVal === "SKILL_LISTENING") return ["P1", "P2", "P3", "P4"].includes(wordPart);
+    if (filterVal === "SKILL_READING") return ["P5", "P6", "P7"].includes(wordPart);
+    return wordPart === filterVal;
+  }
+
+  function setVocabGroupMode(mode) {
+    if (!["SKILL", "PART", "TOPIC"].includes(mode)) return;
+    vocabGroupMode = mode;
+    document.querySelectorAll("[data-vmode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-vmode") === mode);
     });
+    updateVocabDynamicChipsUI();
+    renderVocabQuickList();
+  }
+
+  function updateVocabDynamicChipsUI() {
+    const wrap = document.getElementById("vocabGroupChips");
+    if (!wrap) return;
+    const allVocab = window.VOCAB || [];
+    const partVal = document.getElementById("vocabPartFilter")?.value || "ALL";
+    const topicVal = document.getElementById("vocabTopicFilter")?.value || "ALL";
+
+    document.querySelectorAll("[data-vmode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-vmode") === vocabGroupMode);
+    });
+
+    const resetBtn = document.getElementById("vocabResetFilterBtn");
+    if (resetBtn) {
+      resetBtn.style.display = (partVal !== "ALL" || topicVal !== "ALL") ? "inline-flex" : "none";
+      resetBtn.textContent = `↺ Hiện đầy đủ tất cả ${allVocab.length} từ`;
+    }
+
+    if (vocabGroupMode === "SKILL") {
+      const chips = [
+        `<button class="ai-chip ${partVal === "ALL" ? "active" : ""}" onclick="app.pickVocabPart('ALL')">Tất cả 4 kỹ năng (${allVocab.length})</button>`
+      ];
+      VOCAB_SKILL_DEFS.forEach((sk) => {
+        const cnt = allVocab.filter((v) => sk.parts.includes(v.part)).length;
+        const active = partVal === sk.key ? "active" : "";
+        chips.push(`<button class="ai-chip ${active}" onclick="app.pickVocabPart('${sk.key}')">${escapeHtml(sk.chip)} (${cnt})</button>`);
+      });
+      wrap.innerHTML = chips.join("");
+    } else if (vocabGroupMode === "PART") {
+      const chips = [
+        `<button class="ai-chip ${partVal === "ALL" ? "active" : ""}" onclick="app.pickVocabPart('ALL')">Tất cả các Part (${allVocab.length})</button>`
+      ];
+      VOCAB_PART_DEFS.forEach((pt) => {
+        const cnt = allVocab.filter((v) => v.part === pt.code).length;
+        const active = partVal === pt.code ? "active" : "";
+        chips.push(`<button class="ai-chip ${active}" onclick="app.pickVocabPart('${pt.code}')">${escapeHtml(pt.chip)} (${cnt})</button>`);
+      });
+      wrap.innerHTML = chips.join("");
+    } else {
+      const chips = [
+        `<button class="ai-chip ${topicVal === "ALL" ? "active" : ""}" onclick="app.pickVocabTopic('ALL')">Tất cả chủ đề (${allVocab.length})</button>`
+      ];
+      VOCAB_TOPIC_DEFS.forEach((tp) => {
+        const cnt = allVocab.filter((v) => v.topic === tp.key).length;
+        const active = topicVal === tp.key ? "active" : "";
+        chips.push(`<button class="ai-chip ${active}" onclick="app.pickVocabTopic('${tp.key}')">${escapeHtml(tp.vi)} (${cnt})</button>`);
+      });
+      wrap.innerHTML = chips.join("");
+    }
+  }
+
+  function pickVocabPart(partOrSkillKey) {
+    const pSel = document.getElementById("vocabPartFilter");
+    const tSel = document.getElementById("vocabTopicFilter");
+    if (pSel) pSel.value = partOrSkillKey;
+    if (partOrSkillKey !== "ALL" && tSel && vocabGroupMode !== "TOPIC") tSel.value = "ALL";
+    onVocabFilterChange();
   }
 
   function pickVocabTopic(topic) {
-    const sel = document.getElementById("vocabTopicFilter");
-    if (sel) sel.value = topic;
+    const tSel = document.getElementById("vocabTopicFilter");
+    const pSel = document.getElementById("vocabPartFilter");
+    if (tSel) tSel.value = topic;
+    if (topic !== "ALL" && pSel && vocabGroupMode === "TOPIC") pSel.value = "ALL";
     onVocabFilterChange();
+  }
+
+  function resetVocabFilters() {
+    const pSel = document.getElementById("vocabPartFilter");
+    const tSel = document.getElementById("vocabTopicFilter");
+    const sSel = document.getElementById("vocabStatusFilter");
+    const qIn = document.getElementById("vocabSearchInput");
+    if (pSel) pSel.value = "ALL";
+    if (tSel) tSel.value = "ALL";
+    if (sSel) sSel.value = "ALL";
+    if (qIn) qIn.value = "";
+    onVocabFilterChange();
+  }
+
+  function studyVocabSection(filterType, filterValue) {
+    const pSel = document.getElementById("vocabPartFilter");
+    const tSel = document.getElementById("vocabTopicFilter");
+    if (filterType === "PART" || filterType === "SKILL") {
+      if (pSel) pSel.value = filterValue;
+      if (tSel) tSel.value = "ALL";
+    } else if (filterType === "TOPIC") {
+      if (tSel) tSel.value = filterValue;
+      if (pSel) pSel.value = "ALL";
+    }
+    onVocabFilterChange();
+    document.getElementById("flashcardStage")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    showToast("🃏 Đã nạp nhóm từ vựng đã chọn lên Flashcard 3D!");
+  }
+
+  function toggleVocabSecExpand(secId) {
+    expandedVocabSecs[secId] = !expandedVocabSecs[secId];
+    renderVocabQuickList();
   }
 
   function onVocabFilterChange() {
@@ -2235,7 +2370,7 @@
     const statusVal = document.getElementById("vocabStatusFilter")?.value || "ALL";
 
     filteredVocab = (window.VOCAB || []).filter((v) => {
-      if (partVal !== "ALL" && v.part !== partVal) return false;
+      if (!matchesPartFilter(v.part, partVal)) return false;
       if (topicVal !== "ALL" && v.topic !== topicVal) return false;
       const isLearned = !!state.learnedWords[v.id];
       if (statusVal === "LEARNED" && !isLearned) return false;
@@ -2245,12 +2380,13 @@
 
     fcIndex = 0;
     fcFlipped = false;
-    updateVocabTopicChipsUI();
+    updateVocabDynamicChipsUI();
     renderCurrentFlashcard();
     renderVocabQuickList();
   }
 
   function refreshVocabView() {
+    updateVocabDynamicChipsUI();
     if (!filteredVocab.length) onVocabFilterChange();
     else {
       renderCurrentFlashcard();
@@ -2268,7 +2404,7 @@
     if (!filteredVocab.length) {
       document.getElementById("fcIndexLabel").textContent = "0 / 0";
       document.getElementById("fcWord").textContent = "Không có thẻ nào";
-      document.getElementById("fcIpa").textContent = "Hãy đổi bộ lọc ở thanh phía trên";
+      document.getElementById("fcIpa").textContent = "Hãy bấm nút [Hiện đầy đủ tất cả] hoặc đổi bộ lọc";
       document.getElementById("fcMeaning").textContent = "Không có thẻ khớp bộ lọc";
       return;
     }
@@ -2277,14 +2413,16 @@
     if (fcIndex < 0) fcIndex = filteredVocab.length - 1;
     const card = filteredVocab[fcIndex];
     const isLearned = !!state.learnedWords[card.id];
+    const pDef = getPartDef(card.part);
+    const tDef = getTopicDef(card.topic);
 
     document.getElementById("fcIndexLabel").textContent = `Thẻ ${fcIndex + 1} / ${filteredVocab.length}`;
     const mBadge = document.getElementById("fcMasteryBadge");
     mBadge.textContent = isLearned ? "✅ Đã thuộc" : "📌 Chưa thuộc";
     mBadge.className = "status-pill" + (isLearned ? " learned" : "");
 
-    document.getElementById("fcPartTag").textContent = card.part;
-    document.getElementById("fcTopicTag").textContent = card.topic;
+    document.getElementById("fcPartTag").textContent = pDef.skillLabel;
+    document.getElementById("fcTopicTag").textContent = tDef.vi;
     document.getElementById("fcWord").textContent = card.word;
     document.getElementById("fcIpa").textContent = `${card.ipa} • (${card.pos})`;
     document.getElementById("fcBackWord").textContent = `${card.word} (${card.pos}) — ${card.ipa}`;
@@ -2355,7 +2493,12 @@
   }
 
   function jumpToFlashcard(wordId) {
-    const idx = filteredVocab.findIndex((x) => x.id === wordId);
+    let idx = filteredVocab.findIndex((x) => x.id === wordId);
+    if (idx < 0) {
+      // Nếu từ nằm ngoài bộ lọc hiện tại, tự mở toàn bộ rồi nhảy đúng tới thẻ đó
+      resetVocabFilters();
+      idx = filteredVocab.findIndex((x) => x.id === wordId);
+    }
     if (idx >= 0) {
       fcIndex = idx;
       fcFlipped = false;
@@ -2364,25 +2507,156 @@
     }
   }
 
+  function renderVocabWordCard(v, badgeMode) {
+    const isLearned = !!state.learnedWords[v.id];
+    const tDef = getTopicDef(v.topic);
+    const secondBadge = badgeMode === "TOPIC_ONLY"
+      ? `<span class="vq-topic-tag">${escapeHtml(tDef.shortVi)}</span>`
+      : badgeMode === "PART_ONLY"
+      ? `<span class="pill-gray" style="font-size:11px;">${escapeHtml(v.part)}</span>`
+      : `<span class="vq-topic-tag">${escapeHtml(tDef.shortVi)}</span><span class="pill-gray" style="font-size:11px;">${escapeHtml(v.part)}</span>`;
+
+    return `<div class="vq-item ${isLearned ? "learned" : ""}" onclick="app.jumpToFlashcard('${v.id}')">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <div><strong>${escapeHtml(v.word)}</strong> <span style="font-size:11.5px; color:#64748b;">(${escapeHtml(v.pos)})</span></div>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <button class="btn-audio-mini" title="Nghe phát âm" data-say="${escapeHtml(v.word)}" data-role="W" onclick="event.stopPropagation(); app.speakDataAttr(this)">🔊</button>
+          ${secondBadge}
+        </div>
+      </div>
+      <div style="font-size:13px; color:var(--text-body); margin-top:4px;">${escapeHtml(v.meaning)}</div>
+      <div class="vq-meta-row">
+        <span class="vq-ipa">${escapeHtml(v.ipa)}</span>
+        ${isLearned ? '<span style="font-size:11px; color:#15803d; font-weight:700;">✅ Đã thuộc</span>' : ""}
+      </div>
+    </div>`;
+  }
+
   function renderVocabQuickList() {
     const grid = document.getElementById("vocabQuickGrid");
     if (!grid) return;
     const q = (document.getElementById("vocabSearchInput")?.value || "").trim().toLowerCase();
-    const list = filteredVocab.filter((v) => !q || v.word.toLowerCase().includes(q) || v.meaning.toLowerCase().includes(q));
+    const baseList = filteredVocab.filter((v) => {
+      if (!q) return true;
+      return v.word.toLowerCase().includes(q) ||
+        v.meaning.toLowerCase().includes(q) ||
+        v.topic.toLowerCase().includes(q) ||
+        getTopicDef(v.topic).vi.toLowerCase().includes(q) ||
+        v.part.toLowerCase().includes(q);
+    });
 
-    grid.innerHTML = list.map((v) => {
-      const isLearned = !!state.learnedWords[v.id];
-      return `<div class="vq-item ${isLearned ? "learned" : ""}" onclick="app.jumpToFlashcard('${v.id}')">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-          <strong>${escapeHtml(v.word)}</strong>
-          <div style="display:flex; align-items:center; gap:5px;">
-            <button class="btn-audio-mini" title="Nghe phát âm" data-say="${escapeHtml(v.word)}" data-role="W" onclick="event.stopPropagation(); app.speakDataAttr(this)">🔊</button>
-            <span class="pill-gray" style="font-size:11px;">${escapeHtml(v.part)}</span>
-          </div>
-        </div>
-        <div style="font-size:13px; color:var(--text-muted); margin-top:2px;">${escapeHtml(v.meaning)}</div>
+    if (!baseList.length) {
+      grid.innerHTML = `<div class="q-card" style="text-align:center; padding:24px; color:var(--text-muted);">
+        Không tìm thấy từ vựng khớp với từ khóa hoặc bộ lọc hiện tại.
+        <div style="margin-top:10px;"><button class="btn-outline btn-sm" onclick="app.resetVocabFilters()">↺ Hiện đầy đủ tất cả từ vựng</button></div>
       </div>`;
-    }).join("");
+      return;
+    }
+
+    const PREVIEW_LIMIT = 24;
+    const sectionsHtml = [];
+
+    if (vocabGroupMode === "SKILL") {
+      VOCAB_SKILL_DEFS.forEach((sk) => {
+        const items = baseList.filter((v) => sk.parts.includes(v.part));
+        if (!items.length) return;
+        const learnedCnt = items.filter((v) => state.learnedWords[v.id]).length;
+
+        let innerHtml = "";
+        if (sk.parts.length > 1) {
+          // Luôn chia tách rõ từng Part con (P1->P4 trong Listening, P5->P7 trong Reading)
+          innerHtml = sk.parts.map((pCode) => {
+            const subItems = items.filter((v) => v.part === pCode);
+            if (!subItems.length) return "";
+            const pDef = getPartDef(pCode);
+            const subSecId = "sec_sub_" + sk.key + "_" + pCode;
+            const subExpanded = Boolean(q) || Boolean(expandedVocabSecs[subSecId]) || subItems.length <= PREVIEW_LIMIT;
+            const shownSub = subExpanded ? subItems : subItems.slice(0, PREVIEW_LIMIT);
+            const subExpandBtn = subItems.length > PREVIEW_LIMIT && !q
+              ? `<button class="vocab-expand-btn" onclick="app.toggleVocabSecExpand('${subSecId}')">${subExpanded ? `▴ Thu gọn bớt ${pCode}` : `▾ Xem đầy đủ tất cả ${subItems.length} từ của ${pCode}`}</button>`
+              : "";
+            return `<div class="vocab-subpart-divider">
+                <span>${escapeHtml(pDef.title)} — ${subItems.length} từ</span>
+                <button class="btn-outline btn-sm" style="padding:3px 9px; font-size:11.5px;" onclick="app.studyVocabSection('PART', '${pCode}')">🃏 Học riêng ${pCode}</button>
+              </div>
+              <div class="vocab-sec-grid">${shownSub.map((v) => renderVocabWordCard(v, "TOPIC_ONLY")).join("")}</div>
+              ${subExpandBtn}`;
+          }).join("");
+        } else {
+          innerHtml = `<div class="vocab-sec-grid">${items.map((v) => renderVocabWordCard(v, "TOPIC_ONLY")).join("")}</div>`;
+        }
+
+        sectionsHtml.push(`<div class="vocab-sec-card ${sk.tone}">
+          <div class="vocab-sec-head">
+            <div>
+              <div class="vocab-sec-title">${escapeHtml(sk.title)} <span class="pill-blue">${items.length} từ</span></div>
+              <div class="vocab-sec-sub">${escapeHtml(sk.sub)}</div>
+            </div>
+            <div class="vocab-sec-actions">
+              <span class="vocab-sec-progress">✅ Đã thuộc ${learnedCnt} / ${items.length}</span>
+              <button class="btn-accent btn-sm" onclick="app.studyVocabSection('SKILL', '${sk.key}')">🃏 Học nhóm này trên Flashcard</button>
+            </div>
+          </div>
+          ${innerHtml}
+        </div>`);
+      });
+    } else if (vocabGroupMode === "PART") {
+      VOCAB_PART_DEFS.forEach((pt) => {
+        const items = baseList.filter((v) => v.part === pt.code);
+        if (!items.length) return;
+        const learnedCnt = items.filter((v) => state.learnedWords[v.id]).length;
+        const secId = "sec_part_" + pt.code;
+        const isExpanded = Boolean(q) || Boolean(expandedVocabSecs[secId]) || items.length <= PREVIEW_LIMIT;
+        const shown = isExpanded ? items : items.slice(0, PREVIEW_LIMIT);
+        const expandBtn = items.length > PREVIEW_LIMIT && !q
+          ? `<button class="vocab-expand-btn" onclick="app.toggleVocabSecExpand('${secId}')">${isExpanded ? "▴ Thu gọn bớt danh sách Part này" : `▾ Xem đầy đủ tất cả ${items.length} từ của ${pt.code}`}</button>`
+          : "";
+
+        sectionsHtml.push(`<div class="vocab-sec-card ${pt.tone}">
+          <div class="vocab-sec-head">
+            <div>
+              <div class="vocab-sec-title">${escapeHtml(pt.title)} <span class="pill-blue">${items.length} từ</span></div>
+              <div class="vocab-sec-sub">${escapeHtml(pt.sub)}</div>
+            </div>
+            <div class="vocab-sec-actions">
+              <span class="vocab-sec-progress">✅ Đã thuộc ${learnedCnt} / ${items.length}</span>
+              <button class="btn-accent btn-sm" onclick="app.studyVocabSection('PART', '${pt.code}')">🃏 Học riêng ${pt.code} trên Flashcard</button>
+            </div>
+          </div>
+          <div class="vocab-sec-grid">${shown.map((v) => renderVocabWordCard(v, "TOPIC_ONLY")).join("")}</div>
+          ${expandBtn}
+        </div>`);
+      });
+    } else {
+      VOCAB_TOPIC_DEFS.forEach((tp) => {
+        const items = baseList.filter((v) => v.topic === tp.key);
+        if (!items.length) return;
+        const learnedCnt = items.filter((v) => state.learnedWords[v.id]).length;
+        const secId = "sec_topic_" + tp.key.replace(/\W+/g, "_");
+        const isExpanded = Boolean(q) || Boolean(expandedVocabSecs[secId]) || items.length <= PREVIEW_LIMIT;
+        const shown = isExpanded ? items : items.slice(0, PREVIEW_LIMIT);
+        const expandBtn = items.length > PREVIEW_LIMIT && !q
+          ? `<button class="vocab-expand-btn" onclick="app.toggleVocabSecExpand('${secId}')">${isExpanded ? "▴ Thu gọn bớt chủ đề này" : `▾ Xem đầy đủ tất cả ${items.length} từ chủ đề ${tp.vi}`}</button>`
+          : "";
+
+        sectionsHtml.push(`<div class="vocab-sec-card tone-topic">
+          <div class="vocab-sec-head">
+            <div>
+              <div class="vocab-sec-title">${escapeHtml(tp.vi)} <span class="pill-gray" style="font-size:12px;">${escapeHtml(tp.key)}</span> <span class="pill-blue">${items.length} từ</span></div>
+              <div class="vocab-sec-sub">${escapeHtml(tp.sub)}</div>
+            </div>
+            <div class="vocab-sec-actions">
+              <span class="vocab-sec-progress">✅ Đã thuộc ${learnedCnt} / ${items.length}</span>
+              <button class="btn-accent btn-sm" onclick="app.studyVocabSection('TOPIC', '${tp.key}')">🃏 Học chủ đề này trên Flashcard</button>
+            </div>
+          </div>
+          <div class="vocab-sec-grid">${shown.map((v) => renderVocabWordCard(v, "PART_ONLY")).join("")}</div>
+          ${expandBtn}
+        </div>`);
+      });
+    }
+
+    grid.innerHTML = sectionsHtml.join("");
   }
 
   // Phím tắt bàn phím cho Flashcard & Lightbox
@@ -2991,7 +3265,12 @@
     saveWritingDraft,
     checkPictureSentence,
     checkEmailOrEssay,
+    setVocabGroupMode,
+    pickVocabPart,
     pickVocabTopic,
+    resetVocabFilters,
+    studyVocabSection,
+    toggleVocabSecExpand,
     onVocabFilterChange,
     flipFlashcard,
     nextFlashcard,
