@@ -2480,7 +2480,10 @@
     { key: "Marketing & Sales",    vi: "📣 Tiếp thị & Bán hàng",   shortVi: "Tiếp thị" },
     { key: "Finance & Banking",    vi: "💰 Tài chính & Ngân hàng", shortVi: "Tài chính" },
     { key: "Travel & Logistics",   vi: "✈️ Du lịch & Vận tải",     shortVi: "Du lịch" },
-    { key: "Dining & Healthcare",  vi: "🍽️ Ẩm thực & Y tế",        shortVi: "Ẩm thực" }
+    { key: "Dining & Healthcare",       vi: "🍽️ Ẩm thực & Y tế",           shortVi: "Ẩm thực" },
+    { key: "Daily Actions & Postures",  vi: "🏃 Hành động & Tư thế",        shortVi: "Hành động" },
+    { key: "Buildings & Outdoor Scenes",vi: "🏙️ Công trình & Cảnh quan",    shortVi: "Công trình" },
+    { key: "Events & Media",            vi: "🎤 Sự kiện & Truyền thông",    shortVi: "Sự kiện" }
   ];
 
   function getPartDef(code) {
