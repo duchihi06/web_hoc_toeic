@@ -3073,3 +3073,96 @@ kbd {
   font-weight: 600;
   margin-bottom: 12px;
 }
+
+/* ===== GIAO DIỆN GỌN & BỘ THẺ FLASHCARD DẠNG CHỌN BỘ (DECK PICKER) ===== */
+.kpi-val {
+  white-space: nowrap;
+  font-size: 22px !important;
+}
+.vocab-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.vocab-deck-card {
+  background: #ffffff;
+  border: 1.5px solid var(--border);
+  border-radius: 13px;
+  padding: 15px 16px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vocab-deck-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 6px 16px rgba(159, 18, 57, 0.08);
+}
+.vdeck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vdeck-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.vdeck-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.vdeck-bar {
+  height: 6px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.vdeck-bar-fill {
+  height: 100%;
+  background: #16a34a;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.vdeck-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.vocab-study-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+.vocab-list-drawer {
+  margin-top: 20px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 15px;
+}
+.vocab-list-drawer summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: #0f172a;
+  user-select: none;
+}
