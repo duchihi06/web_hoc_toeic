@@ -2,6 +2,7 @@
 // Trợ lý AI TOEIC cùng mduc — trả lời ngắn gọn, đúng trọng tâm, định dạng sạch đẹp 100%.
 
 import { metric } from "@vercel/functions";
+import { getSessionUser, appendChatMessages } from "./_db.js";
 
 function cleanAiReply(raw) {
   return String(raw || "")
@@ -34,6 +35,16 @@ export default async function handler(req, res) {
   }
 
   const startedAt = performance.now();
+  const sessionUser = await getSessionUser(req).catch(() => null);
+  async function persistTurn(replyText, usedModel) {
+    if (!sessionUser || !replyText) return;
+    try {
+      await appendChatMessages(sessionUser, [
+        { role: "user", content: question, context },
+        { role: "assistant", content: replyText, context, model: usedModel || "" }
+      ]);
+    } catch (e) { console.error("persist chat turn error:", e); }
+  }
 
   let body = {};
   if (req.body && typeof req.body === "object") {
@@ -94,6 +105,7 @@ export default async function handler(req, res) {
         const rawReply = d.choices?.[0]?.message?.content;
         if (rawReply) {
           const reply = cleanAiReply(rawReply);
+          await persistTurn(reply, model);
           metric("ai_chat.replied", 1, { outcome: "success", provider: "key4u" });
           metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "key4u" });
           res.statusCode = 200;
@@ -123,6 +135,7 @@ export default async function handler(req, res) {
         const rawReply = d.choices?.[0]?.message?.content;
         if (rawReply) {
           const reply = cleanAiReply(rawReply);
+          await persistTurn(reply, gatewayModel);
           metric("ai_chat.replied", 1, { outcome: "success", provider: "ai-gateway" });
           metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "ai-gateway" });
           res.statusCode = 200;
@@ -150,6 +163,7 @@ export default async function handler(req, res) {
         const rawReply = d.choices?.[0]?.message?.content;
         if (rawReply) {
           const reply = cleanAiReply(rawReply);
+          await persistTurn(reply, "gpt-4o-mini");
           metric("ai_chat.replied", 1, { outcome: "success", provider: "openai" });
           metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "success", provider: "openai" });
           res.statusCode = 200;
@@ -165,7 +179,9 @@ export default async function handler(req, res) {
   metric("ai_chat.replied", 1, { outcome: "fallback", provider: "local-tutor" });
   metric("ai_chat.duration_ms", performance.now() - startedAt, { outcome: "fallback", provider: "local-tutor" });
   res.statusCode = 200;
-  return res.end(JSON.stringify({ reply: buildLocalToeicReply(question, context), provider: "local-tutor" }));
+  const fallbackReply = buildLocalToeicReply(question, context);
+  await persistTurn(fallbackReply, "local-tutor");
+  return res.end(JSON.stringify({ reply: fallbackReply, provider: "local-tutor" }));
 }
 
 function buildLocalToeicReply(q, ctx) {

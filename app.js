@@ -341,6 +341,11 @@
         fresh.writingDrafts = remote.writingDrafts || {};
         fresh.submittedParts = remote.submittedParts || {};
         fresh.historyLog = Array.isArray(remote.historyLog) ? remote.historyLog : [];
+        if (remote.preferences && typeof remote.preferences === "object") {
+          if (remote.preferences.currentSetId && window.ETS_SETS && window.ETS_SETS[remote.preferences.currentSetId]) fresh.currentSetId = remote.preferences.currentSetId;
+          if (remote.preferences.listenPart) fresh.listenPart = remote.preferences.listenPart;
+          if (remote.preferences.readPart) fresh.readPart = remote.preferences.readPart;
+        }
       } else {
         const cached = loadUserLocalCache(currentUser.username);
         if (cached) Object.assign(fresh, cached);
@@ -353,6 +358,7 @@
     saveUserLocalCache();
     updateGlobalStats();
     renderDashboardAuthAndHistory();
+    loadChatHistoryFromCloud();
     if (state.currentView === "listening") loadListeningPart(state.listenPart, true);
     if (state.currentView === "reading") loadReadingPart(state.readPart, true);
     if (state.currentView === "writing") renderWritingView();
@@ -372,7 +378,8 @@
           learnedWords: state.learnedWords,
           writingDrafts: state.writingDrafts,
           submittedParts: state.submittedParts || {},
-          historyLog: state.historyLog || []
+          historyLog: state.historyLog || [],
+          preferences: { currentSetId: state.currentSetId, listenPart: state.listenPart, readPart: state.readPart }
         })
       });
       if (resp.ok) {
@@ -460,6 +467,9 @@
     pendingProtectedView = null;
     pendingProtectedAction = null;
     state = makeFreshState();
+    aiHistory.length = 0;
+    aiHistory.push({ role: "assistant", content: AI_WELCOME_MSG });
+    renderAiMessages();
     updateAuthHeaderUI();
     updateGlobalStats();
     closeAuthModal();
@@ -3432,10 +3442,31 @@
     });
   }
 
-  function clearAiChat() {
+  async function loadChatHistoryFromCloud() {
+    if (!currentUser || !dbApiAvailable) return;
+    try {
+      const resp = await fetch("/api/chat-history", { credentials: "same-origin" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const msgs = Array.isArray(data.messages) ? data.messages : [];
+      aiHistory.length = 0;
+      aiHistory.push({ role: "assistant", content: AI_WELCOME_MSG });
+      msgs.forEach((m) => {
+        if (m && (m.role === "user" || m.role === "assistant") && m.content) {
+          aiHistory.push({ role: m.role, content: m.content });
+        }
+      });
+      renderAiMessages();
+    } catch {}
+  }
+
+  async function clearAiChat() {
     aiHistory.length = 0;
     aiHistory.push({ role: "assistant", content: AI_WELCOME_MSG });
     renderAiMessages();
+    if (currentUser && dbApiAvailable) {
+      try { await fetch("/api/chat-history", { method: "DELETE", credentials: "same-origin" }); } catch {}
+    }
   }
 
   function toggleAiDrawer() {
@@ -3491,6 +3522,7 @@
     try {
       const resp = await fetch(getChatEndpoint(), {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,

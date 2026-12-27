@@ -64,11 +64,53 @@ export async function ensureSchema() {
       writing_drafts JSONB NOT NULL DEFAULT '{}'::jsonb,
       submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb,
       history_log JSONB NOT NULL DEFAULT '[]'::jsonb,
+      preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
   await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb`;
   await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS history_log JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{}'::jsonb`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS exam_history (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      set_id VARCHAR(60) NOT NULL,
+      set_name VARCHAR(200) NOT NULL,
+      skill VARCHAR(30) NOT NULL,
+      part_code VARCHAR(10) NOT NULL,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      total_count INTEGER NOT NULL DEFAULT 0,
+      accuracy_pct INTEGER NOT NULL DEFAULT 0,
+      score_10 NUMERIC(4,1) NOT NULL DEFAULT 0,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS chat_history (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role VARCHAR(20) NOT NULL,
+      content TEXT NOT NULL,
+      study_context VARCHAR(300) DEFAULT '',
+      model VARCHAR(80) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS exam_catalog (
+      set_id VARCHAR(80) PRIMARY KEY,
+      title VARCHAR(200) NOT NULL,
+      year_label VARCHAR(20) DEFAULT '',
+      skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
   _schemaReady = true;
   return sql;
@@ -102,9 +144,7 @@ async function blobWriteJson(pathname, data) {
 }
 
 async function blobDeleteSafe(pathname) {
-  try {
-    await del(pathname);
-  } catch {}
+  try { await del(pathname); } catch {}
 }
 
 // ===== CRYPTO & COOKIE HELPERS =====
@@ -169,7 +209,7 @@ export function clearSessionCookie(res) {
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
-// ===== UNIFIED REPOSITORY (NEON POSTGRES OR PRIVATE VERCEL BLOB) =====
+// ===== 1. USERS & SESSIONS =====
 export async function findUserByUsername(username) {
   const uname = String(username || "").trim().toLowerCase();
   if (hasPostgresUrl()) {
@@ -179,8 +219,7 @@ export async function findUserByUsername(username) {
       FROM users WHERE username = ${uname} LIMIT 1
     `;
     const u = rows[0];
-    if (!u) return null;
-    return { id: u.id, username: u.username, displayName: u.display_name, passwordHash: u.password_hash, createdAt: u.created_at };
+    return u ? { id: u.id, username: u.username, displayName: u.display_name, passwordHash: u.password_hash, createdAt: u.created_at } : null;
   }
   if (hasBlobStorage()) {
     return await blobReadJson(`users/${safeBlobKey(uname)}.json`);
@@ -200,8 +239,8 @@ export async function createUser({ username, displayName, passwordHash }) {
     `;
     const u = inserted[0];
     await sql`
-      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log)
-      VALUES (${u.id}, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb)
+      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log, preferences)
+      VALUES (${u.id}, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb)
       ON CONFLICT (user_id) DO NOTHING
     `;
     return { id: u.id, username: u.username, displayName: u.display_name, createdAt: u.created_at };
@@ -217,13 +256,9 @@ export async function createUser({ username, displayName, passwordHash }) {
     };
     await blobWriteJson(`users/${safeBlobKey(uname)}.json`, userObj);
     await blobWriteJson(`progress/${safeBlobKey(uname)}.json`, {
-      answers: {},
-      learnedWords: {},
-      writingDrafts: {},
-      submittedParts: {},
-      historyLog: [],
-      updatedAt: now
+      answers: {}, learnedWords: {}, writingDrafts: {}, submittedParts: {}, historyLog: [], preferences: {}, updatedAt: now
     });
+    await blobWriteJson(`chat/${safeBlobKey(uname)}.json`, { messages: [], updatedAt: now });
     return { id: userObj.id, username: userObj.username, displayName: userObj.displayName, createdAt: now };
   }
   throw new Error("Chưa cấu hình hệ thống lưu trữ đám mây.");
@@ -267,8 +302,7 @@ export async function getSessionUser(req) {
       SELECT u.id, u.username, u.display_name, u.created_at
       FROM sessions s
       JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = ${tokenHash}
-        AND s.expires_at > NOW()
+      WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW()
       LIMIT 1
     `;
     const u = rows[0];
@@ -303,12 +337,13 @@ export async function deleteSessionByRequest(req) {
   }
 }
 
+// ===== 2. USER PROGRESS & EXAM HISTORY =====
 export async function getUserProgress(user) {
-  const empty = { answers: {}, learnedWords: {}, writingDrafts: {}, submittedParts: {}, historyLog: [], updatedAt: null };
+  const empty = { answers: {}, learnedWords: {}, writingDrafts: {}, submittedParts: {}, historyLog: [], preferences: {}, updatedAt: null };
   if (hasPostgresUrl()) {
     const sql = await ensureSchema();
     const rows = await sql`
-      SELECT answers, learned_words, writing_drafts, submitted_parts, history_log, updated_at
+      SELECT answers, learned_words, writing_drafts, submitted_parts, history_log, preferences, updated_at
       FROM user_progress WHERE user_id = ${user.id} LIMIT 1
     `;
     const row = rows[0];
@@ -319,6 +354,7 @@ export async function getUserProgress(user) {
       writingDrafts: row.writing_drafts || {},
       submittedParts: row.submitted_parts || {},
       historyLog: Array.isArray(row.history_log) ? row.history_log : [],
+      preferences: row.preferences || {},
       updatedAt: row.updated_at || null
     };
   }
@@ -331,6 +367,7 @@ export async function getUserProgress(user) {
       writingDrafts: data.writingDrafts || {},
       submittedParts: data.submittedParts || {},
       historyLog: Array.isArray(data.historyLog) ? data.historyLog : [],
+      preferences: data.preferences || {},
       updatedAt: data.updatedAt || null
     };
   }
@@ -342,13 +379,14 @@ export async function saveUserProgress(user, payload) {
   const learnedWords = payload.learnedWords && typeof payload.learnedWords === "object" ? payload.learnedWords : {};
   const writingDrafts = payload.writingDrafts && typeof payload.writingDrafts === "object" ? payload.writingDrafts : {};
   const submittedParts = payload.submittedParts && typeof payload.submittedParts === "object" ? payload.submittedParts : {};
-  const historyLog = Array.isArray(payload.historyLog) ? payload.historyLog.slice(0, 80) : [];
+  const historyLog = Array.isArray(payload.historyLog) ? payload.historyLog.slice(0, 100) : [];
+  const preferences = payload.preferences && typeof payload.preferences === "object" ? payload.preferences : {};
   const savedAt = new Date().toISOString();
 
   if (hasPostgresUrl()) {
     const sql = await ensureSchema();
     await sql`
-      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log, updated_at)
+      INSERT INTO user_progress (user_id, answers, learned_words, writing_drafts, submitted_parts, history_log, preferences, updated_at)
       VALUES (
         ${user.id},
         ${JSON.stringify(answers)}::jsonb,
@@ -356,6 +394,7 @@ export async function saveUserProgress(user, payload) {
         ${JSON.stringify(writingDrafts)}::jsonb,
         ${JSON.stringify(submittedParts)}::jsonb,
         ${JSON.stringify(historyLog)}::jsonb,
+        ${JSON.stringify(preferences)}::jsonb,
         NOW()
       )
       ON CONFLICT (user_id) DO UPDATE SET
@@ -364,20 +403,160 @@ export async function saveUserProgress(user, payload) {
         writing_drafts = EXCLUDED.writing_drafts,
         submitted_parts = EXCLUDED.submitted_parts,
         history_log = EXCLUDED.history_log,
+        preferences = EXCLUDED.preferences,
         updated_at = NOW()
     `;
+    // Sync newest exam history record into normalized exam_history table
+    if (historyLog.length > 0) {
+      const h = historyLog[0];
+      if (h && h.id && h.setId) {
+        await sql`
+          INSERT INTO exam_history (id, user_id, set_id, set_name, skill, part_code, correct_count, total_count, accuracy_pct, score_10, submitted_at)
+          VALUES (${String(h.id)}, ${user.id}, ${String(h.setId)}, ${String(h.setName || "")}, ${String(h.skill || "")}, ${String(h.partCode || "")}, ${Number(h.correct) || 0}, ${Number(h.total) || 0}, ${Number(h.pct) || 0}, ${Number(h.score10) || 0}, ${h.at || savedAt})
+          ON CONFLICT (id) DO NOTHING
+        `;
+      }
+    }
     return savedAt;
   }
   if (hasBlobStorage()) {
     await blobWriteJson(`progress/${safeBlobKey(user.username)}.json`, {
-      answers,
-      learnedWords,
-      writingDrafts,
-      submittedParts,
-      historyLog,
-      updatedAt: savedAt
+      answers, learnedWords, writingDrafts, submittedParts, historyLog, preferences, updatedAt: savedAt
     });
     return savedAt;
+  }
+  throw new Error("Chưa kết nối hệ thống lưu trữ.");
+}
+
+// ===== 3. AI CHATBOT HISTORY (PER-USER) =====
+export async function getChatHistory(user, limit = 60) {
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const rows = await sql`
+      SELECT role, content, study_context, model, created_at
+      FROM chat_history
+      WHERE user_id = ${user.id}
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${limit}
+    `;
+    return rows.reverse().map((r) => ({
+      role: r.role,
+      content: r.content,
+      context: r.study_context || "",
+      model: r.model || "",
+      at: r.created_at
+    }));
+  }
+  if (hasBlobStorage()) {
+    const data = await blobReadJson(`chat/${safeBlobKey(user.username)}.json`);
+    const msgs = Array.isArray(data?.messages) ? data.messages : [];
+    return msgs.slice(-limit);
+  }
+  return [];
+}
+
+export async function appendChatMessages(user, newMessages) {
+  const clean = (Array.isArray(newMessages) ? newMessages : [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, 4000),
+      context: String(m.context || "").slice(0, 300),
+      model: String(m.model || "").slice(0, 80),
+      at: m.at || new Date().toISOString()
+    }));
+  if (!clean.length) return;
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    for (const m of clean) {
+      await sql`
+        INSERT INTO chat_history (user_id, role, content, study_context, model, created_at)
+        VALUES (${user.id}, ${m.role}, ${m.content}, ${m.context}, ${m.model}, ${m.at})
+      `;
+    }
+    return;
+  }
+  if (hasBlobStorage()) {
+    const cur = await getChatHistory(user, 100);
+    const merged = [...cur, ...clean].slice(-100);
+    await blobWriteJson(`chat/${safeBlobKey(user.username)}.json`, {
+      messages: merged,
+      updatedAt: new Date().toISOString()
+    });
+  }
+}
+
+export async function clearChatHistory(user) {
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    await sql`DELETE FROM chat_history WHERE user_id = ${user.id}`;
+    return;
+  }
+  if (hasBlobStorage()) {
+    await blobWriteJson(`chat/${safeBlobKey(user.username)}.json`, {
+      messages: [],
+      updatedAt: new Date().toISOString()
+    });
+  }
+}
+
+// ===== 4. EXAM CATALOG & CUSTOM INPUT DATA =====
+export async function getExamCatalog() {
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    const rows = await sql`
+      SELECT set_id, title, year_label, skills, payload, updated_at
+      FROM exam_catalog
+      ORDER BY updated_at DESC
+    `;
+    return rows.map((r) => ({
+      setId: r.set_id,
+      title: r.title,
+      yearLabel: r.year_label,
+      skills: r.skills || [],
+      payload: r.payload || {},
+      updatedAt: r.updated_at
+    }));
+  }
+  if (hasBlobStorage()) {
+    const data = await blobReadJson("catalog/exams.json");
+    return Array.isArray(data?.items) ? data.items : [];
+  }
+  return [];
+}
+
+export async function upsertExamCatalogItem(user, item) {
+  const setId = String(item.setId || "").trim().slice(0, 80);
+  const title = String(item.title || "").trim().slice(0, 200);
+  if (!setId || !title) throw new Error("Thiếu setId hoặc title.");
+  const yearLabel = String(item.yearLabel || "").trim().slice(0, 20);
+  const skills = Array.isArray(item.skills) ? item.skills.slice(0, 10) : [];
+  const payload = item.payload && typeof item.payload === "object" ? item.payload : {};
+  const now = new Date().toISOString();
+
+  if (hasPostgresUrl()) {
+    const sql = await ensureSchema();
+    await sql`
+      INSERT INTO exam_catalog (set_id, title, year_label, skills, payload, created_by, updated_at)
+      VALUES (${setId}, ${title}, ${yearLabel}, ${JSON.stringify(skills)}::jsonb, ${JSON.stringify(payload)}::jsonb, ${user?.id || null}, NOW())
+      ON CONFLICT (set_id) DO UPDATE SET
+        title = EXCLUDED.title,
+        year_label = EXCLUDED.year_label,
+        skills = EXCLUDED.skills,
+        payload = EXCLUDED.payload,
+        updated_at = NOW()
+    `;
+    return { setId, title, yearLabel, skills, updatedAt: now };
+  }
+  if (hasBlobStorage()) {
+    const list = await getExamCatalog();
+    const idx = list.findIndex((x) => x.setId === setId);
+    const entry = { setId, title, yearLabel, skills, payload, createdBy: user?.username || "system", updatedAt: now };
+    if (idx >= 0) list[idx] = entry;
+    else list.unshift(entry);
+    await blobWriteJson("catalog/exams.json", { items: list.slice(0, 200), updatedAt: now });
+    return { setId, title, yearLabel, skills, updatedAt: now };
   }
   throw new Error("Chưa kết nối hệ thống lưu trữ.");
 }
@@ -391,11 +570,7 @@ export async function readJsonBody(req) {
       if (raw.length > 2 * 1024 * 1024) req.destroy();
     });
     req.on("end", () => {
-      try {
-        resolve(raw ? JSON.parse(raw) : {});
-      } catch {
-        resolve({});
-      }
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); }
     });
     req.on("error", () => resolve({}));
   });
