@@ -2175,6 +2175,7 @@ kbd {
 
 .ai-chip-sm { padding: 4px 9px; font-size: 11.5px; }
 .ai-chip:hover, .ai-chip-sm:hover { background: #ffe4e6; }
+.ai-chip.active { background: var(--accent); color: #ffffff; border-color: var(--accent); font-weight: 700; }
 
 .ai-messages-box {
   min-height: 360px;

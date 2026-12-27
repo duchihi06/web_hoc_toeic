@@ -161,6 +161,7 @@
       state.answers = Object.assign({}, state.answers, remote.answers || {});
       state.learnedWords = Object.assign({}, state.learnedWords, remote.learnedWords || {});
       state.writingDrafts = Object.assign({}, state.writingDrafts, remote.writingDrafts || {});
+      state.submittedParts = Object.assign({}, state.submittedParts || {}, remote.submittedParts || {});
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
       updateGlobalStats();
       if (state.currentView === "listening") loadListeningPart(state.listenPart, true);
@@ -181,7 +182,8 @@
         body: JSON.stringify({
           answers: state.answers,
           learnedWords: state.learnedWords,
-          writingDrafts: state.writingDrafts
+          writingDrafts: state.writingDrafts,
+          submittedParts: state.submittedParts || {}
         })
       });
       if (resp.ok) {
@@ -758,42 +760,56 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function getAnswerTruthMap() {
-    const map = {};
+  function getAnswerTruthAndScopeMap() {
+    const truth = {};
+    const scopeMap = {};
     Object.keys(window.ETS_SETS || {}).forEach((setKey) => {
       const s = window.ETS_SETS[setKey];
       ["P1", "P2"].forEach((p) => {
-        ((s.listening[p] && s.listening[p].items) || []).forEach((it) => {
-          map[`${setKey}_${it.id}`] = it.answer;
+        const sk = `${setKey}_listening_${p}`;
+        ((s.listening && s.listening[p] && s.listening[p].items) || []).forEach((it) => {
+          const uid = `${setKey}_${it.id}`;
+          truth[uid] = it.answer;
+          scopeMap[uid] = sk;
         });
       });
       ["P3", "P4"].forEach((p) => {
-        ((s.listening[p] && s.listening[p].sets) || []).forEach((st) => {
+        const sk = `${setKey}_listening_${p}`;
+        ((s.listening && s.listening[p] && s.listening[p].sets) || []).forEach((st) => {
           st.questions.forEach((q) => {
-            map[`${setKey}_${st.id}_${q.no}`] = q.answer;
+            const uid = `${setKey}_${st.id}_${q.no}`;
+            truth[uid] = q.answer;
+            scopeMap[uid] = sk;
           });
         });
       });
-      ((s.reading.P5 && s.reading.P5.items) || []).forEach((it) => {
-        map[`${setKey}_R5_${it.no}`] = it.answer;
+      const sk5 = `${setKey}_reading_P5`;
+      ((s.reading && s.reading.P5 && s.reading.P5.items) || []).forEach((it) => {
+        const uid = `${setKey}_R5_${it.no}`;
+        truth[uid] = it.answer;
+        scopeMap[uid] = sk5;
       });
       ["P6", "P7"].forEach((p) => {
-        ((s.reading[p] && s.reading[p].sets) || []).forEach((st) => {
+        const sk = `${setKey}_reading_${p}`;
+        ((s.reading && s.reading[p] && s.reading[p].sets) || []).forEach((st) => {
           st.questions.forEach((q) => {
-            map[`${setKey}_${st.id}_${q.no}`] = q.answer;
+            const uid = `${setKey}_${st.id}_${q.no}`;
+            truth[uid] = q.answer;
+            scopeMap[uid] = sk;
           });
         });
       });
     });
-    return map;
+    return { truth, scopeMap };
   }
 
   function updateGlobalStats() {
-    const truth = getAnswerTruthMap();
+    const { truth, scopeMap } = getAnswerTruthAndScopeMap();
     const answeredKeys = Object.keys(state.answers).filter((k) => k in truth);
     const totalDone = answeredKeys.length;
-    const correctCnt = answeredKeys.filter((k) => state.answers[k] === truth[k]).length;
-    const pct = totalDone ? Math.round((correctCnt / totalDone) * 100) : 0;
+    const submittedKeys = answeredKeys.filter((k) => Boolean(state.submittedParts && state.submittedParts[scopeMap[k]]));
+    const correctCnt = submittedKeys.filter((k) => state.answers[k] === truth[k]).length;
+    const pct = submittedKeys.length ? Math.round((correctCnt / submittedKeys.length) * 100) : 0;
 
     const totalVocab = (window.VOCAB || []).length;
     const learnedCnt = Object.keys(state.learnedWords).filter((id) => state.learnedWords[id]).length;
@@ -832,15 +848,20 @@
     return Object.values(window.ETS_SETS || {}).filter((s) => s.listening && Object.keys(s.listening).length > 0);
   }
 
+  function stripDePrefix(name) {
+    return String(name || "").replace(/^Đề\s*\d+\s*:\s*/i, "").trim();
+  }
+
   function initSetDropdowns() {
     const allSets = Object.values(window.ETS_SETS || {});
     const listenSets = getListeningSets();
 
     const listenSel = document.getElementById("listenSetSelect");
     if (listenSel) {
-      listenSel.innerHTML = listenSets.map((s) => {
+      listenSel.innerHTML = listenSets.map((s, idx) => {
         const parts = Object.keys(s.listening || {}).join(", ");
-        return `<option value="${s.id}">${escapeHtml(s.name)} [${parts}]</option>`;
+        const num = String(idx + 1).padStart(2, "0");
+        return `<option value="${s.id}">Đề ${num}: ${escapeHtml(stripDePrefix(s.name))} [${parts}]</option>`;
       }).join("");
       const validListenId = listenSets.some((s) => s.id === state.currentSetId)
         ? state.currentSetId
@@ -850,7 +871,10 @@
 
     const readSel = document.getElementById("readSetSelect");
     if (readSel) {
-      readSel.innerHTML = allSets.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
+      readSel.innerHTML = allSets.map((s, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        return `<option value="${s.id}">Đề ${num}: ${escapeHtml(stripDePrefix(s.name))}</option>`;
+      }).join("");
       readSel.value = state.currentSetId;
     }
   }
@@ -2185,7 +2209,25 @@
   }
 
   // ===== FLASHCARD TỪ VỰNG 3D (FLASHCARD 3D) =====
-  function pickVocabTopic(topic) { const sel = document.getElementById('vocabTopicFilter'); if (sel) sel.value = topic; onVocabFilterChange(); }
+  function updateVocabTopicChipsUI() {
+    const topicVal = document.getElementById("vocabTopicFilter")?.value || "ALL";
+    const allVocab = window.VOCAB || [];
+    const counts = { ALL: allVocab.length };
+    allVocab.forEach((v) => { counts[v.topic] = (counts[v.topic] || 0) + 1; });
+    document.querySelectorAll("#vocabGroupChips .ai-chip").forEach((btn) => {
+      const t = btn.getAttribute("data-topic") || "ALL";
+      const baseLabel = btn.getAttribute("data-label") || btn.textContent.replace(/\s*\(\d+\)\s*$/, "");
+      btn.setAttribute("data-label", baseLabel);
+      btn.textContent = `${baseLabel} (${counts[t] || 0})`;
+      btn.classList.toggle("active", t === topicVal);
+    });
+  }
+
+  function pickVocabTopic(topic) {
+    const sel = document.getElementById("vocabTopicFilter");
+    if (sel) sel.value = topic;
+    onVocabFilterChange();
+  }
 
   function onVocabFilterChange() {
     const partVal = document.getElementById("vocabPartFilter")?.value || "ALL";
@@ -2203,6 +2245,7 @@
 
     fcIndex = 0;
     fcFlipped = false;
+    updateVocabTopicChipsUI();
     renderCurrentFlashcard();
     renderVocabQuickList();
   }
@@ -2383,48 +2426,56 @@
   let syllabusFilter = "ALL";
   let syllabusSearch = "";
 
-  const HOME_COURSES = [
-    {
-      id: "c_listen", category: "2skills", bannerClass: "",
-      miniTag: "Bổ trợ kỹ năng Nghe • 14 bộ đề ETS",
-      bigTitle: "LISTENING", bigSub: "Part 1 – Part 4 • Ảnh HD",
-      title: "Luyện đề Nghe TOEIC (P1–P4) – Có nút nghe & Ảnh sắc nét",
-      meta: "14 bộ đề ETS • Audio phân vai Nam/Nữ • Dịch & giải thích bẫy",
-      badge: "AUDIO", action: () => navigate("listening")
-    },
-    {
-      id: "c_read", category: "2skills", bannerClass: "b-indigo",
-      miniTag: "Luyện đề Reading cập nhật mới nhất",
-      bigTitle: "READING", bigSub: "1.350 câu Part 5 • Đủ P6 & P7",
-      title: "Luyện thi TOEIC Đọc hiểu (P5–P7) mục tiêu 700–850+",
-      meta: "Đủ 5 năm: ETS 2024 • 2023 • 2022 • 2021 • 2020 (Giải chi tiết)",
-      badge: "1.350+ CÂU", action: () => navigate("reading")
-    },
-    {
-      id: "c_vocab", category: "2skills", bannerClass: "b-green",
-      miniTag: "EZ Vocab TOEIC • Flashcard 3D",
-      bigTitle: "FLASHCARD", bigSub: "180 từ trọng điểm ETS",
-      title: "EZ Vocab TOEIC: Học & ghi nhớ từ vựng cốt lõi qua thẻ lật",
-      meta: "Phiên âm IPA • Nút nghe phát âm • Ví dụ thực tế trích từ đề",
-      badge: "180 THẺ", action: () => navigate("vocab")
-    },
-    {
-      id: "c_speak", category: "4skills", bannerClass: "b-rose",
-      miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
-      bigTitle: "SPEAKING", bigSub: "Đủ 11 câu (5 dạng đề)",
-      title: "Luyện thi TOEIC Speaking (Câu 1–11) kèm thu âm Micro",
-      meta: "Đánh dấu ngữ điệu • Tả tranh HD • Bảng thông tin & Quan điểm",
-      badge: "11 CÂU", action: () => navigate("speaking")
-    },
-    {
-      id: "c_write", category: "4skills", bannerClass: "b-amber",
-      miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
-      bigTitle: "WRITING", bigSub: "Đủ 8 câu (3 dạng đề)",
-      title: "Luyện thi TOEIC Writing (Câu 1–8) chấm từ khóa tự động",
-      meta: "5 tranh HD bắt buộc 2 từ • 2 Email phản hồi • Essay 300+ từ",
-      badge: "8 CÂU", action: () => navigate("writing")
-    }
-  ];
+  function getHomeCourses() {
+    const allSets = Object.values(window.ETS_SETS || {});
+    const listenCnt = getListeningSets().length;
+    const readSetCnt = allSets.length;
+    const p5Cnt = allSets.reduce((acc, s) => acc + ((s.reading && s.reading.P5 && s.reading.P5.items ? s.reading.P5.items.length : 0)), 0);
+    const p5Str = p5Cnt.toLocaleString("vi-VN");
+    const vocabCnt = (window.VOCAB || []).length;
+    return [
+      {
+        id: "c_listen", category: "2skills", bannerClass: "",
+        miniTag: `Bổ trợ kỹ năng Nghe • ${listenCnt} bộ đề ETS`,
+        bigTitle: "LISTENING", bigSub: "Part 1 – Part 4 • Ảnh HD",
+        title: "Luyện đề Nghe TOEIC (P1–P4) – Có nút nghe & Ảnh sắc nét",
+        meta: `${listenCnt} bộ đề ETS • Cloud MP3 đọc rõ A, B, C, D • Làm xong mới mở giải thích`,
+        badge: `${listenCnt} ĐỀ AUDIO`, action: () => navigate("listening")
+      },
+      {
+        id: "c_read", category: "2skills", bannerClass: "b-indigo",
+        miniTag: `Luyện đề Reading mới nhất • ${readSetCnt} bộ đề ETS`,
+        bigTitle: "READING", bigSub: `${p5Str} câu Part 5 • Đủ P6 & P7`,
+        title: "Luyện thi TOEIC Đọc hiểu (P5–P7) mục tiêu 700–850+",
+        meta: "Đủ 6 năm: ETS 2027 • 2024 • 2023 • 2022 • 2021 • 2020 (Giải chi tiết)",
+        badge: `${p5Str}+ CÂU`, action: () => navigate("reading")
+      },
+      {
+        id: "c_vocab", category: "2skills", bannerClass: "b-green",
+        miniTag: "EZ Vocab TOEIC • Flashcard 3D theo nhóm",
+        bigTitle: "FLASHCARD", bigSub: `${vocabCnt} từ trọng điểm ETS`,
+        title: "EZ Vocab TOEIC: Học & ghi nhớ từ vựng cốt lõi chia 7 nhóm chủ đề",
+        meta: "Phiên âm IPA • Cloud MP3 mọi thiết bị • Ví dụ thực tế trích từ đề ETS 2027",
+        badge: `${vocabCnt} THẺ`, action: () => navigate("vocab")
+      },
+      {
+        id: "c_speak", category: "4skills", bannerClass: "b-rose",
+        miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
+        bigTitle: "SPEAKING", bigSub: "Đủ 11 câu (5 dạng đề)",
+        title: "Luyện thi TOEIC Speaking (Câu 1–11) trình bày thoáng & thu âm Micro",
+        meta: "Tách nhịp ngữ điệu dễ đọc • Tả tranh HD • Bảng thông tin & Quan điểm",
+        badge: "11 CÂU", action: () => navigate("speaking")
+      },
+      {
+        id: "c_write", category: "4skills", bannerClass: "b-amber",
+        miniTag: "Chuẩn thi máy IIG • 0 – 200 điểm",
+        bigTitle: "WRITING", bigSub: "Đủ 8 câu (3 dạng đề)",
+        title: "Luyện thi TOEIC Writing (Câu 1–8) chấm từ khóa tự động",
+        meta: "5 tranh HD bắt buộc 2 từ • 2 Email phản hồi • Essay 300+ từ",
+        badge: "8 CÂU", action: () => navigate("writing")
+      }
+    ];
+  }
 
   function getFavCourses() {
     try { return JSON.parse(localStorage.getItem("toeic_fav_courses") || "{}"); } catch { return {}; }
@@ -2446,7 +2497,7 @@
   }
 
   function openHomeCourse(courseId) {
-    const c = HOME_COURSES.find((x) => x.id === courseId);
+    const c = getHomeCourses().find((x) => x.id === courseId);
     if (c) c.action();
   }
 
@@ -2457,7 +2508,7 @@
     const favNum = document.getElementById("favCountNum");
     if (favNum) favNum.textContent = Object.keys(favs).length;
 
-    const list = HOME_COURSES.filter((c) => {
+    const list = getHomeCourses().filter((c) => {
       if (homeFilter === "all") return true;
       if (homeFilter === "fav") return Boolean(favs[c.id]);
       return c.category === homeFilter;

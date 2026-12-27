@@ -51,10 +51,12 @@ export async function ensureSchema() {
       answers JSONB NOT NULL DEFAULT '{}'::jsonb,
       learned_words JSONB NOT NULL DEFAULT '{}'::jsonb,
       writing_drafts JSONB NOT NULL DEFAULT '{}'::jsonb,
+      submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
+  await sql`ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS submitted_parts JSONB NOT NULL DEFAULT '{}'::jsonb`;
   _schemaReady = true;
   return sql;
 }
