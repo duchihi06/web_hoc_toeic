@@ -585,7 +585,7 @@ export function sendJson(res, status, data) {
 // ===== 5. ADMIN ROLE & VISITOR ANALYTICS (ỔN ĐỊNH VS VÃNG LAI) =====
 export function isAdminUser(user) {
   if (!user || !user.username) return false;
-  const raw = process.env.ADMIN_USERNAMES || "mduc";
+  const raw = String(process.env.ADMIN_USERNAMES || "mduc").replace(/["']/g, "");
   const allow = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   return allow.includes(String(user.username).trim().toLowerCase());
 }

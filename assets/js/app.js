@@ -122,8 +122,6 @@
       score10
     });
     if (state.historyLog.length > 80) state.historyLog = state.historyLog.slice(0, 80);
-    const adminBtn = document.getElementById("navAdminBtn");
-    if (adminBtn) adminBtn.classList.toggle("hidden", !(currentUser && currentUser.isAdmin));
     renderDashboardAuthAndHistory();
   }
 
@@ -216,6 +214,8 @@
         btn.title = "Đăng nhập hoặc đăng ký để làm bài và lưu lịch sử riêng";
       }
     }
+    const adminBtn = document.getElementById("navAdminBtn");
+    if (adminBtn) adminBtn.classList.toggle("hidden", !(currentUser && currentUser.isAdmin));
     renderDashboardAuthAndHistory();
   }
 
