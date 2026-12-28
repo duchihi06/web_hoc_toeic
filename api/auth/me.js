@@ -1,4 +1,4 @@
-import { hasDatabaseUrl, getStorageBackendName, getSessionUser, sendJson } from "../_db.js";
+import { hasDatabaseUrl, getStorageBackendName, getSessionUser, isAdminUser, sendJson } from "../_db.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       dbReady: true,
       storage,
-      user: user ? { id: user.id, username: user.username, displayName: user.displayName } : null
+      user: user ? { id: user.id, username: user.username, displayName: user.displayName, isAdmin: isAdminUser(user) } : null
     });
   } catch (err) {
     console.error("me error:", err);

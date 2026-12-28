@@ -6,6 +6,7 @@ import {
   createSession,
   setSessionCookie,
   readJsonBody,
+  isAdminUser,
   sendJson
 } from "../_db.js";
 
@@ -35,7 +36,7 @@ export default async function handler(req, res) {
     metric("auth.login", 1, { outcome: "success" });
     metric("auth.duration_ms", performance.now() - startedAt, { action: "login", outcome: "success" });
     return sendJson(res, 200, {
-      user: { id: user.id, username: user.username, displayName: user.displayName }
+      user: { id: user.id, username: user.username, displayName: user.displayName, isAdmin: isAdminUser(user) }
     });
   } catch (err) {
     console.error("login error:", err);

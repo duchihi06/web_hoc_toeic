@@ -69,7 +69,7 @@
   let pendingProtectedView = null;
   let pendingProtectedAction = null;
 
-  const PROTECTED_VIEWS = new Set(["listening", "reading", "speaking", "writing", "vocab", "ai"]);
+  const PROTECTED_VIEWS = new Set(["listening", "reading", "speaking", "writing", "vocab", "ai", "admin"]);
 
   function requireLogin(reasonMsg, afterLoginFn) {
     if (currentUser) return true;
@@ -122,6 +122,8 @@
       score10
     });
     if (state.historyLog.length > 80) state.historyLog = state.historyLog.slice(0, 80);
+    const adminBtn = document.getElementById("navAdminBtn");
+    if (adminBtn) adminBtn.classList.toggle("hidden", !(currentUser && currentUser.isAdmin));
     renderDashboardAuthAndHistory();
   }
 
@@ -301,6 +303,7 @@
       if (data.storage && data.storage !== "none") storageLabel = data.storage;
       currentUser = data.user || null;
       authChecked = true;
+      sendAnalyticsPing(state.currentView);
       if (currentUser) {
         await pullProgressFromCloud();
         updateAuthHeaderUI();
@@ -436,6 +439,7 @@
       const pwEl = document.getElementById("authPassword");
       if (pwEl) pwEl.value = "";
       updateAuthHeaderUI();
+      sendAnalyticsPing(state.currentView);
       closeAuthModal();
 
       if (pendingProtectedView) {
@@ -1005,6 +1009,14 @@
     if (viewName === "writing") renderWritingView();
     if (viewName === "vocab") { vocabNavStack = []; activeVocabDeck = null; refreshVocabView(); }
     if (viewName === "ai") renderAiMessages();
+    if (viewName === "admin") {
+      if (!(currentUser && currentUser.isAdmin)) {
+        showToast("Chỉ quản trị viên mới có quyền xem mục này.");
+        navigate("dashboard", true);
+        return;
+      }
+      loadAdminStats(false);
+    }
     updateGlobalStats();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -2979,6 +2991,7 @@
     if (PROTECTED_VIEWS.has(initView)) pendingProtectedView = initView;
     navigate("dashboard", true);
     checkAuthSession();
+    setInterval(() => sendAnalyticsPing(state.currentView), 5 * 60 * 1000);
   }
 
 
@@ -3545,6 +3558,164 @@
     renderAiMessages();
   }
 
+
+  // ===== THEO DÕI LƯỢT TRUY CẬP (KHÁCH VÃNG LAI & USER ỔN ĐỊNH) + DASHBOARD ADMIN =====
+  let adminStatsCache = null;
+  let adminUserFilter = "ALL"; // "ALL" | "stable" | "casual"
+
+  function getOrCreateVisitorId() {
+    try {
+      let vid = localStorage.getItem("toeic_vid_v1");
+      if (!vid) {
+        vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("toeic_vid_v1", vid);
+      }
+      return vid;
+    } catch {
+      return "v_anon_" + Date.now().toString(36);
+    }
+  }
+
+  function sendAnalyticsPing(viewName) {
+    try {
+      const h = window.location.hostname || "";
+      if (window.location.protocol === "file:" || h === "localhost" || h === "127.0.0.1") return;
+      fetch("/api/track", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorId: getOrCreateVisitorId(),
+          view: viewName || state.currentView || "dashboard"
+        })
+      }).catch(() => {});
+    } catch {}
+  }
+
+  function filterAdminUsers(seg, btnEl) {
+    adminUserFilter = seg;
+    document.querySelectorAll("#adminFilterTabs .vmode-btn").forEach((b) => {
+      b.classList.toggle("active", b === btnEl);
+    });
+    renderAdminStatsUI();
+  }
+
+  function renderAdminStatsUI() {
+    const cont = document.getElementById("adminStatsContainer");
+    if (!cont) return;
+    if (!adminStatsCache) {
+      cont.innerHTML = '<div class="q-card" style="text-align:center; padding:26px; color:var(--text-muted);">Đang tải thống kê...</div>';
+      return;
+    }
+    const s = adminStatsCache.summary || {};
+    const users = Array.isArray(adminStatsCache.users) ? adminStatsCache.users : [];
+    const filtered = users.filter((u) => adminUserFilter === "ALL" || u.segment === adminUserFilter);
+    const stablePct = s.totalUsers ? Math.round((s.stableUsers / s.totalUsers) * 100) : 0;
+
+    const rowsHtml = filtered.length
+      ? filtered.map((u) => {
+          const segBadge = u.segment === "stable"
+            ? '<span class="admin-badge stable">🌟 Ổn định</span>'
+            : '<span class="admin-badge casual">🚶 Vãng lai</span>';
+          const onlineDot = u.isOnline ? '<span class="admin-online-dot" title="Đang online"></span>' : "";
+          const roleTag = u.isAdmin ? ' <span class="pill-blue" style="font-size:10.5px;">Admin</span>' : "";
+          return `<tr>
+            <td>${onlineDot}<strong>${escapeHtml(u.displayName)}</strong> <span style="color:var(--text-muted); font-size:12px;">@${escapeHtml(u.username)}</span>${roleTag}</td>
+            <td>${segBadge}</td>
+            <td><strong>${u.answersCount}</strong></td>
+            <td>${u.submittedCount}</td>
+            <td>${u.vocabLearned}</td>
+            <td>${u.chatTurns}</td>
+            <td>${u.activeDaysCount} ngày</td>
+            <td style="color:var(--text-muted); font-size:12.5px;">${u.lastActiveAt ? escapeHtml(formatHistoryTime(u.lastActiveAt)) : "—"}</td>
+          </tr>`;
+        }).join("")
+      : '<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:18px;">Chưa có tài khoản nào trong mục này.</td></tr>';
+
+    cont.innerHTML = `
+      <div class="admin-kpi-grid">
+        <div class="admin-kpi-card k-stable">
+          <div class="admin-kpi-num" style="color:#15803d;">${s.stableUsers || 0}</div>
+          <div class="admin-kpi-lbl">🌟 User dùng ổn định</div>
+          <div class="admin-kpi-sub">${stablePct}% tổng tài khoản (≥2 ngày hoặc ≥10 câu / ≥1 đề)</div>
+        </div>
+        <div class="admin-kpi-card k-guest">
+          <div class="admin-kpi-num" style="color:#b45309;">${s.totalTransient || 0}</div>
+          <div class="admin-kpi-lbl">🚶 User vãng lai</div>
+          <div class="admin-kpi-sub">${s.totalGuests || 0} khách chưa ĐK • ${s.casualUsers || 0} TK ít dùng</div>
+        </div>
+        <div class="admin-kpi-card k-online">
+          <div class="admin-kpi-num" style="color:#0369a1;">${s.onlineNow || 0}</div>
+          <div class="admin-kpi-lbl">🟢 Đang online (15 phút)</div>
+          <div class="admin-kpi-sub">${s.onlineUsers || 0} đã đăng nhập • ${s.onlineGuests || 0} khách</div>
+        </div>
+        <div class="admin-kpi-card k-total">
+          <div class="admin-kpi-num" style="color:#9f1239;">${s.totalUsers || 0}</div>
+          <div class="admin-kpi-lbl">👥 Tổng tài khoản</div>
+          <div class="admin-kpi-sub">Tỷ lệ đăng ký: ${s.conversionRate || 0}% (${s.totalVisitors || 0} thiết bị)</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div style="font-weight:800; font-size:15px; margin-bottom:10px;">🚶 Thống kê khách vãng lai (chưa đăng ký tài khoản)</div>
+        <div class="admin-kpi-grid" style="margin-bottom:0;">
+          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.todayGuests || 0}</div><div class="admin-kpi-sub">Khách hôm nay</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.last7dGuests || 0}</div><div class="admin-kpi-sub">Khách 7 ngày qua</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.totalGuests || 0}</div><div class="admin-kpi-sub">Tổng khách chưa ĐK</div></div>
+          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.conversionRate || 0}%</div><div class="admin-kpi-sub">Tỷ lệ chuyển thành TK</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="font-weight:800; font-size:15px;">👥 Chi tiết từng tài khoản (${users.length})</div>
+          <div class="vocab-mode-tabs" id="adminFilterTabs">
+            <button class="vmode-btn ${adminUserFilter === "ALL" ? "active" : ""}" onclick="app.filterAdminUsers('ALL', this)">Tất cả (${users.length})</button>
+            <button class="vmode-btn ${adminUserFilter === "stable" ? "active" : ""}" onclick="app.filterAdminUsers('stable', this)">🌟 Ổn định (${s.stableUsers || 0})</button>
+            <button class="vmode-btn ${adminUserFilter === "casual" ? "active" : ""}" onclick="app.filterAdminUsers('casual', this)">🚶 Vãng lai (${s.casualUsers || 0})</button>
+          </div>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Tài khoản</th>
+                <th>Phân loại</th>
+                <th>Câu làm</th>
+                <th>Đề nộp</th>
+                <th>Từ thuộc</th>
+                <th>Hỏi AI</th>
+                <th>Ngày học</th>
+                <th>Gần nhất</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadAdminStats(showMsg) {
+    const cont = document.getElementById("adminStatsContainer");
+    if (cont && !adminStatsCache) {
+      cont.innerHTML = '<div class="q-card" style="text-align:center; padding:26px; color:var(--text-muted);">Đang tải thống kê...</div>';
+    }
+    try {
+      const resp = await fetch("/api/admin/stats", { credentials: "same-origin" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        if (cont) cont.innerHTML = `<div class="q-card" style="text-align:center; color:#9f1239; padding:24px;">🔒 ${escapeHtml(err.error || "Không có quyền truy cập.")}</div>`;
+        return;
+      }
+      adminStatsCache = await resp.json();
+      renderAdminStatsUI();
+      if (showMsg) showToast("✅ Đã cập nhật số liệu mới nhất!");
+    } catch {
+      if (cont) cont.innerHTML = '<div class="q-card" style="text-align:center; color:#9f1239; padding:24px;">Không thể tải thống kê từ máy chủ.</div>';
+    }
+  }
+
   window.app = {
     state,
     navigate,
@@ -3608,7 +3779,9 @@
     toggleAiDrawer,
     askAiQuick,
     sendAiChat,
-    clearAiChat
+    clearAiChat,
+    loadAdminStats,
+    filterAdminUsers
   };
 
   if (document.readyState === "loading") {

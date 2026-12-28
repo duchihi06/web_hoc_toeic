@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { neon } from "@neondatabase/serverless";
-import { put, get, del } from "@vercel/blob";
+import { put, get, del, list } from "@vercel/blob";
 
 export const SESSION_COOKIE_NAME = "toeic_session";
 const SESSION_DAYS = 30;
@@ -581,4 +581,179 @@ export function sendJson(res, status, data) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   res.end(JSON.stringify(data));
+}
+// ===== 5. ADMIN ROLE & VISITOR ANALYTICS (ỔN ĐỊNH VS VÃNG LAI) =====
+export function isAdminUser(user) {
+  if (!user || !user.username) return false;
+  const raw = process.env.ADMIN_USERNAMES || "mduc";
+  const allow = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return allow.includes(String(user.username).trim().toLowerCase());
+}
+
+function getTodayDateStr() {
+  // Múi giờ Việt Nam UTC+7
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vn.toISOString().slice(0, 10);
+}
+
+export async function recordVisitorPing({ visitorId, username, view }) {
+  const vid = String(visitorId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+  if (!vid) return;
+  const nowIso = new Date().toISOString();
+  const today = getTodayDateStr();
+  const uname = username ? String(username).trim().toLowerCase() : null;
+  const cleanView = String(view || "dashboard").slice(0, 40);
+
+  if (hasBlobStorage()) {
+    const store = (await blobReadJson("analytics/visitors.json")) || { visitors: {} };
+    const map = store.visitors && typeof store.visitors === "object" ? store.visitors : {};
+    const cur = map[vid] || {
+      vid,
+      firstSeen: nowIso,
+      lastSeen: nowIso,
+      visits: 0,
+      activeDays: [],
+      username: null,
+      lastView: cleanView
+    };
+    const lastMs = cur.lastSeen ? new Date(cur.lastSeen).getTime() : 0;
+    if (Date.now() - lastMs > 20 * 60 * 1000 || cur.visits === 0) {
+      cur.visits = (cur.visits || 0) + 1;
+    }
+    cur.lastSeen = nowIso;
+    cur.lastView = cleanView;
+    if (uname) cur.username = uname;
+    if (!Array.isArray(cur.activeDays)) cur.activeDays = [];
+    if (!cur.activeDays.includes(today)) {
+      cur.activeDays.push(today);
+      if (cur.activeDays.length > 60) cur.activeDays = cur.activeDays.slice(-60);
+    }
+    map[vid] = cur;
+
+    // Giữ tối đa 2000 visitor gần nhất để file JSON luôn gọn nhanh
+    const keys = Object.keys(map);
+    if (keys.length > 2000) {
+      keys
+        .sort((a, b) => new Date(map[b].lastSeen || 0) - new Date(map[a].lastSeen || 0))
+        .slice(2000)
+        .forEach((k) => delete map[k]);
+    }
+    await blobWriteJson("analytics/visitors.json", { visitors: map, updatedAt: nowIso });
+  }
+}
+
+export async function getAdminAnalytics() {
+  const nowMs = Date.now();
+  const today = getTodayDateStr();
+  const ms15m = 15 * 60 * 1000;
+  const ms7d = 7 * 24 * 60 * 60 * 1000;
+
+  let visitorMap = {};
+  const userRows = [];
+
+  if (hasBlobStorage()) {
+    const vStore = (await blobReadJson("analytics/visitors.json")) || { visitors: {} };
+    visitorMap = vStore.visitors && typeof vStore.visitors === "object" ? vStore.visitors : {};
+
+    // Map username -> aggregated visitor activity
+    const byUserVisit = {};
+    Object.values(visitorMap).forEach((v) => {
+      if (!v || !v.username) return;
+      const u = String(v.username).toLowerCase();
+      if (!byUserVisit[u]) byUserVisit[u] = { lastSeen: null, activeDays: new Set(), visits: 0 };
+      if (v.lastSeen && (!byUserVisit[u].lastSeen || v.lastSeen > byUserVisit[u].lastSeen)) {
+        byUserVisit[u].lastSeen = v.lastSeen;
+      }
+      (v.activeDays || []).forEach((d) => byUserVisit[u].activeDays.add(d));
+      byUserVisit[u].visits += Number(v.visits) || 1;
+    });
+
+    const listed = await list({ prefix: "users/" });
+    const userBlobs = (listed.blobs || []).filter((b) => b.pathname.endsWith(".json"));
+
+    const loaded = await Promise.all(
+      userBlobs.map(async (b) => {
+        const uObj = await blobReadJson(b.pathname);
+        if (!uObj || !uObj.username) return null;
+        const uname = String(uObj.username).toLowerCase();
+        const [prog, chat] = await Promise.all([
+          blobReadJson(`progress/${safeBlobKey(uname)}.json`),
+          blobReadJson(`chat/${safeBlobKey(uname)}.json`)
+        ]);
+        const answersCount = Object.keys(prog?.answers || {}).length;
+        const submittedCount = Object.keys(prog?.submittedParts || {}).filter((k) => prog.submittedParts[k]).length;
+        const vocabLearned = Object.keys(prog?.learnedWords || {}).filter((k) => prog.learnedWords[k]).length;
+        const historyCount = Array.isArray(prog?.historyLog) ? prog.historyLog.length : 0;
+        const chatTurns = Array.isArray(chat?.messages) ? Math.floor(chat.messages.length / 2) : 0;
+
+        const vInfo = byUserVisit[uname];
+        const daysSet = new Set(vInfo ? Array.from(vInfo.activeDays) : []);
+        if (uObj.createdAt) daysSet.add(String(uObj.createdAt).slice(0, 10));
+        if (prog?.updatedAt) daysSet.add(String(prog.updatedAt).slice(0, 10));
+        (prog?.historyLog || []).forEach((h) => { if (h?.at) daysSet.add(String(h.at).slice(0, 10)); });
+
+        const candidateTimes = [vInfo?.lastSeen, prog?.updatedAt, chat?.updatedAt, uObj.createdAt].filter(Boolean);
+        const lastActiveAt = candidateTimes.sort().pop() || uObj.createdAt || null;
+        const lastActiveMs = lastActiveAt ? new Date(lastActiveAt).getTime() : 0;
+        const isOnline = nowMs - lastActiveMs <= ms15m;
+        const activeDaysCount = daysSet.size;
+
+        // Tiêu chí phân loại: User đang dùng ổn định vs User vãng lai
+        const isStable = activeDaysCount >= 2 || answersCount >= 10 || submittedCount >= 1 || vocabLearned >= 5;
+
+        return {
+          username: uname,
+          displayName: uObj.displayName || uname,
+          isAdmin: isAdminUser({ username: uname }),
+          segment: isStable ? "stable" : "casual",
+          isOnline,
+          answersCount,
+          submittedCount: Math.max(submittedCount, historyCount),
+          vocabLearned,
+          chatTurns,
+          activeDaysCount,
+          visits: vInfo?.visits || 1,
+          createdAt: uObj.createdAt || null,
+          lastActiveAt
+        };
+      })
+    );
+
+    loaded.filter(Boolean).forEach((r) => userRows.push(r));
+  }
+
+  userRows.sort((a, b) => new Date(b.lastActiveAt || 0) - new Date(a.lastActiveAt || 0));
+
+  // Thống kê khách vãng lai chưa đăng nhập
+  const allVisitors = Object.values(visitorMap);
+  const guestVisitors = allVisitors.filter((v) => !v.username);
+  const onlineGuests = guestVisitors.filter((v) => v.lastSeen && nowMs - new Date(v.lastSeen).getTime() <= ms15m).length;
+  const todayGuests = guestVisitors.filter((v) => Array.isArray(v.activeDays) && v.activeDays.includes(today)).length;
+  const last7dGuests = guestVisitors.filter((v) => v.lastSeen && nowMs - new Date(v.lastSeen).getTime() <= ms7d).length;
+
+  const stableUsers = userRows.filter((u) => u.segment === "stable").length;
+  const casualUsers = userRows.filter((u) => u.segment === "casual").length;
+  const onlineUsers = userRows.filter((u) => u.isOnline).length;
+  const totalVisitors = allVisitors.length;
+  const registeredDevices = allVisitors.filter((v) => Boolean(v.username)).length;
+  const conversionRate = totalVisitors ? Math.round((registeredDevices / totalVisitors) * 100) : 0;
+
+  return {
+    generatedAt: new Date().toISOString(),
+    summary: {
+      totalUsers: userRows.length,
+      stableUsers,
+      casualUsers,
+      totalGuests: guestVisitors.length,
+      totalTransient: guestVisitors.length + casualUsers,
+      onlineNow: onlineUsers + onlineGuests,
+      onlineUsers,
+      onlineGuests,
+      todayGuests,
+      last7dGuests,
+      totalVisitors,
+      conversionRate
+    },
+    users: userRows
+  };
 }

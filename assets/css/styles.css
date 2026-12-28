@@ -3166,3 +3166,79 @@ kbd {
   color: #0f172a;
   user-select: none;
 }
+
+/* ===== TRANG THỐNG KÊ ADMIN (CHỈ HIỂN THỊ CHO CHỦ WEB) ===== */
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.admin-kpi-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 15px 16px;
+}
+.admin-kpi-card.k-stable { border-top: 3px solid #16a34a; }
+.admin-kpi-card.k-guest  { border-top: 3px solid #f59e0b; }
+.admin-kpi-card.k-online { border-top: 3px solid #0284c7; }
+.admin-kpi-card.k-total  { border-top: 3px solid #9f1239; }
+.admin-kpi-num {
+  font-size: 26px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+}
+.admin-kpi-lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-body);
+  margin-top: 4px;
+}
+.admin-kpi-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.admin-table th, .admin-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.admin-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.admin-badge.stable { background: #dcfce7; color: #166534; }
+.admin-badge.casual { background: #fef3c7; color: #92400e; }
+.admin-online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  margin-right: 5px;
+}
