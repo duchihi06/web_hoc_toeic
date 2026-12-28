@@ -216,6 +216,8 @@
     }
     const adminBtn = document.getElementById("navAdminBtn");
     if (adminBtn) adminBtn.classList.toggle("hidden", !(currentUser && currentUser.isAdmin));
+    const fbFab = document.getElementById("fbFabBtn");
+    if (fbFab) fbFab.classList.toggle("hidden", Boolean(currentUser && currentUser.isAdmin));
     renderDashboardAuthAndHistory();
   }
 

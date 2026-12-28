@@ -3342,3 +3342,78 @@ kbd {
   margin-top: 10px;
   align-items: center;
 }
+
+/* ===== NÚT GÓP Ý NỔI (TRÊN NÚT HỎI AI) & POPUP GIỮA MÀN HÌNH ===== */
+.fb-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 76px;
+  z-index: 950;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.fb-fab:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fb-fab.hidden {
+  display: none !important;
+}
+.fb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.fb-backdrop.hidden {
+  display: none !important;
+}
+.fb-modal-card {
+  width: 100%;
+  max-width: 430px;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px 22px;
+  position: relative;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+  border: 1px solid #e2e8f0;
+}
+.fb-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.fb-modal-close:hover {
+  background: #fee2e2;
+  color: #9f1239;
+  border-color: #fecdd3;
+}
