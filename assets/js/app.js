@@ -176,6 +176,7 @@
             <div class="auth-gate-sub">Lịch sử làm bài của bạn được lưu tự động.</div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${currentUser.isAdmin ? `<button class="btn-accent btn-sm" onclick="app.navigate('admin')">🛡️ Thống kê Admin</button>` : ""}
             <button class="btn-outline btn-sm" onclick="app.openAuthModal()">👤 Tài khoản &amp; Lịch sử</button>
             <button class="btn-warn-soft btn-sm" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
           </div>`;
