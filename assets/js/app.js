@@ -3693,6 +3693,8 @@
           </table>
         </div>
       </div>
+
+      ${renderAdminFeedbackCard(adminStatsCache.feedback)}
     `;
   }
 
@@ -3714,6 +3716,153 @@
     } catch {
       if (cont) cont.innerHTML = '<div class="q-card" style="text-align:center; color:#9f1239; padding:24px;">Không thể tải thống kê từ máy chủ.</div>';
     }
+  }
+
+
+  // ===== GÓP Ý / FEEDBACK (NGƯỜI DÙNG GỬI • CHỈ ADMIN ĐỌC) =====
+  let fbCategory = "feature";
+  let fbRating = 5;
+
+  function openFeedbackModal() {
+    const modal = document.getElementById("feedbackModal");
+    if (!modal) return;
+    const errEl = document.getElementById("fbErrorMsg");
+    if (errEl) { errEl.classList.add("hidden"); errEl.textContent = ""; }
+    modal.classList.remove("hidden");
+    setTimeout(() => document.getElementById("fbMessageInput")?.focus(), 60);
+  }
+
+  function closeFeedbackModal() {
+    document.getElementById("feedbackModal")?.classList.add("hidden");
+  }
+
+  function selectFeedbackCategory(cat, btnEl) {
+    fbCategory = cat;
+    document.querySelectorAll("#fbCatRow .fb-cat-btn").forEach((b) => {
+      b.classList.toggle("active", b === btnEl);
+    });
+  }
+
+  function selectFeedbackRating(star) {
+    fbRating = star;
+    document.querySelectorAll("#fbStarsRow .fb-star-btn").forEach((b) => {
+      const s = Number(b.dataset.star || 0);
+      b.classList.toggle("active", s <= star);
+    });
+  }
+
+  async function submitFeedback(ev) {
+    if (ev) ev.preventDefault();
+    const input = document.getElementById("fbMessageInput");
+    const errEl = document.getElementById("fbErrorMsg");
+    const btn = document.getElementById("fbSubmitBtn");
+    const msg = (input?.value || "").trim();
+    if (msg.length < 3) {
+      if (errEl) { errEl.textContent = "Vui lòng nhập ít nhất 3 ký tự."; errEl.classList.remove("hidden"); }
+      return;
+    }
+    if (errEl) errEl.classList.add("hidden");
+    if (btn) { btn.disabled = true; btn.textContent = "Đang gửi..."; }
+    try {
+      const resp = await fetch("/api/feedback", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: fbCategory,
+          rating: fbRating,
+          message: msg,
+          page: state.currentView || "dashboard"
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        if (errEl) { errEl.textContent = data.error || "Không thể gửi góp ý lúc này."; errEl.classList.remove("hidden"); }
+        return;
+      }
+      if (input) input.value = "";
+      closeFeedbackModal();
+      showToast("✅ Cảm ơn bạn! Góp ý đã được gửi kín tới quản trị viên.");
+      if (currentUser && currentUser.isAdmin && state.currentView === "admin") {
+        loadAdminStats(false);
+      }
+    } catch {
+      if (errEl) { errEl.textContent = "Lỗi kết nối máy chủ. Vui lòng thử lại."; errEl.classList.remove("hidden"); }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "📨 Gửi góp ý"; }
+    }
+  }
+
+  function renderAdminFeedbackCard(fbData) {
+    const fb = fbData || { total: 0, unreadCount: 0, items: [] };
+    const items = Array.isArray(fb.items) ? fb.items : [];
+    const catLabels = {
+      bug: "🐛 Báo lỗi",
+      feature: "💡 Đề xuất",
+      content: "📚 Đề & Từ vựng",
+      other: "⭐ Khác"
+    };
+    const listHtml = items.length
+      ? items.map((it) => {
+          const stars = "⭐".repeat(Math.max(1, Math.min(5, Number(it.rating) || 5)));
+          const sender = it.username
+            ? `<strong>${escapeHtml(it.displayName || it.username)}</strong> <span style="color:var(--text-muted);">@${escapeHtml(it.username)}</span>`
+            : `<strong>${escapeHtml(it.displayName || "Khách vãng lai")}</strong> <span style="color:var(--text-muted);">(Chưa ĐK)</span>`;
+          const newBadge = !it.isRead ? ' <span class="admin-badge" style="background:#ffe4e6; color:#9f1239;">Mới</span>' : "";
+          return `<div class="fb-item-card ${!it.isRead ? "unread" : ""}">
+            <div class="fb-item-head">
+              <div>${sender}${newBadge} • <span class="pill-blue" style="font-size:11.5px;">${catLabels[it.category] || "⭐ Khác"}</span> • ${stars}</div>
+              <div style="color:var(--text-muted); font-size:12px;">${it.createdAt ? escapeHtml(formatHistoryTime(it.createdAt)) : ""}</div>
+            </div>
+            <div class="fb-item-msg">${escapeHtml(it.message)}</div>
+            <div class="fb-item-actions">
+              ${!it.isRead ? `<button class="btn-outline btn-sm" onclick="app.markFeedbackRead('${escapeHtml(it.id)}')">✓ Đánh dấu đã đọc</button>` : '<span style="font-size:12px; color:#15803d;">✓ Đã đọc</span>'}
+              <button class="btn-warn-soft btn-sm" onclick="app.deleteFeedbackItem('${escapeHtml(it.id)}')">🗑️ Xóa</button>
+            </div>
+          </div>`;
+        }).join("")
+      : '<div style="text-align:center; color:var(--text-muted); padding:20px;">Chưa có góp ý nào từ người dùng.</div>';
+
+    return `
+      <div class="card" style="margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="font-weight:800; font-size:15px;">
+            💬 Góp ý từ người dùng (${fb.total || 0})
+            ${fb.unreadCount ? `<span class="admin-badge" style="background:#ffe4e6; color:#9f1239; margin-left:6px;">${fb.unreadCount} mới</span>` : ""}
+          </div>
+          ${fb.unreadCount ? '<button class="btn-outline btn-sm" onclick="app.markFeedbackRead(\'ALL\')">✓ Đánh dấu đã đọc tất cả</button>' : ""}
+        </div>
+        <div class="fb-list">${listHtml}</div>
+      </div>
+    `;
+  }
+
+  async function markFeedbackRead(id) {
+    try {
+      const resp = await fetch("/api/feedback", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      if (resp.ok) loadAdminStats(false);
+    } catch {}
+  }
+
+  async function deleteFeedbackItem(id) {
+    if (!confirm("Xóa góp ý này?")) return;
+    try {
+      const resp = await fetch("/api/feedback", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      if (resp.ok) {
+        showToast("Đã xóa góp ý.");
+        loadAdminStats(false);
+      }
+    } catch {}
   }
 
   window.app = {
@@ -3781,7 +3930,14 @@
     sendAiChat,
     clearAiChat,
     loadAdminStats,
-    filterAdminUsers
+    filterAdminUsers,
+    openFeedbackModal,
+    closeFeedbackModal,
+    selectFeedbackCategory,
+    selectFeedbackRating,
+    submitFeedback,
+    markFeedbackRead,
+    deleteFeedbackItem
   };
 
   if (document.readyState === "loading") {

@@ -738,6 +738,8 @@ export async function getAdminAnalytics() {
   const registeredDevices = allVisitors.filter((v) => Boolean(v.username)).length;
   const conversionRate = totalVisitors ? Math.round((registeredDevices / totalVisitors) * 100) : 0;
 
+  const feedbackData = await getAllFeedback().catch(() => ({ total: 0, unreadCount: 0, items: [] }));
+
   return {
     generatedAt: new Date().toISOString(),
     summary: {
@@ -754,6 +756,78 @@ export async function getAdminAnalytics() {
       totalVisitors,
       conversionRate
     },
-    users: userRows
+    users: userRows,
+    feedback: feedbackData
   };
+}
+
+// ===== 6. PRIVATE USER FEEDBACK (AI CŨNG GỬI ĐƯỢC • CHỈ ADMIN ĐỌC ĐƯỢC) =====
+const FEEDBACK_BLOB_PATH = "feedback/items.json";
+
+export async function addFeedback({ username, displayName, category, rating, message, page }) {
+  const cleanMsg = String(message || "").trim().slice(0, 1500);
+  if (cleanMsg.length < 3) throw new Error("Nội dung góp ý quá ngắn (tối thiểu 3 ký tự).");
+
+  const allowedCats = new Set(["bug", "feature", "content", "other"]);
+  const cleanCat = allowedCats.has(category) ? category : "other";
+  const numRating = Number(rating);
+  const cleanRating = Number.isInteger(numRating) && numRating >= 1 && numRating <= 5 ? numRating : 5;
+
+  const item = {
+    id: "fb_" + Date.now().toString(36) + "_" + crypto.randomBytes(4).toString("hex"),
+    username: username ? String(username).trim().toLowerCase() : null,
+    displayName: displayName ? String(displayName).trim().slice(0, 60) : (username || "Khách vãng lai"),
+    category: cleanCat,
+    rating: cleanRating,
+    message: cleanMsg,
+    page: String(page || "dashboard").slice(0, 40),
+    createdAt: new Date().toISOString(),
+    isRead: false
+  };
+
+  if (hasBlobStorage()) {
+    const store = (await blobReadJson(FEEDBACK_BLOB_PATH)) || { items: [] };
+    const items = Array.isArray(store.items) ? store.items : [];
+    items.unshift(item);
+    if (items.length > 500) items.length = 500;
+    await blobWriteJson(FEEDBACK_BLOB_PATH, { items, updatedAt: item.createdAt });
+    return item;
+  }
+  throw new Error("Chưa kết nối kho lưu trữ góp ý.");
+}
+
+export async function getAllFeedback() {
+  if (!hasBlobStorage()) return { total: 0, unreadCount: 0, items: [] };
+  const store = (await blobReadJson(FEEDBACK_BLOB_PATH)) || { items: [] };
+  const items = Array.isArray(store.items) ? store.items : [];
+  const unreadCount = items.filter((x) => !x.isRead).length;
+  return { total: items.length, unreadCount, items };
+}
+
+export async function markFeedbackRead(id) {
+  if (!hasBlobStorage()) return { ok: false };
+  const store = (await blobReadJson(FEEDBACK_BLOB_PATH)) || { items: [] };
+  const items = Array.isArray(store.items) ? store.items : [];
+  let changed = false;
+  for (const it of items) {
+    if (id === "ALL" || it.id === id) {
+      if (!it.isRead) {
+        it.isRead = true;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    await blobWriteJson(FEEDBACK_BLOB_PATH, { items, updatedAt: new Date().toISOString() });
+  }
+  return { ok: true, unreadCount: items.filter((x) => !x.isRead).length };
+}
+
+export async function deleteFeedback(id) {
+  if (!hasBlobStorage()) return { ok: false };
+  const store = (await blobReadJson(FEEDBACK_BLOB_PATH)) || { items: [] };
+  const items = Array.isArray(store.items) ? store.items : [];
+  const next = items.filter((it) => it.id !== id);
+  await blobWriteJson(FEEDBACK_BLOB_PATH, { items: next, updatedAt: new Date().toISOString() });
+  return { ok: true, total: next.length, unreadCount: next.filter((x) => !x.isRead).length };
 }

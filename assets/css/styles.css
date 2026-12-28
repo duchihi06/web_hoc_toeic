@@ -3242,3 +3242,103 @@ kbd {
   background: #22c55e;
   margin-right: 5px;
 }
+
+/* ===== GÓP Ý / FEEDBACK MODAL & HÒM THƯ ADMIN ===== */
+.fb-cat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fb-cat-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+.fb-cat-btn.active {
+  background: #9f1239;
+  color: #ffffff;
+  border-color: #9f1239;
+}
+.fb-stars {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.fb-star-btn {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: all .15s;
+}
+.fb-star-btn.active {
+  opacity: 1;
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.fb-textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  resize: vertical;
+  color: var(--text-main);
+  background: #ffffff;
+  box-sizing: border-box;
+}
+.fb-textarea:focus {
+  outline: none;
+  border-color: #9f1239;
+}
+.fb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.fb-item-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 15px;
+}
+.fb-item-card.unread {
+  border-left: 4px solid #9f1239;
+  background: #fffafb;
+}
+.fb-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13px;
+}
+.fb-item-msg {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #0f172a;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.fb-item-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
