@@ -4012,3 +4012,27 @@ kbd {
 .sb-logo { width: 52px !important; height: 52px !important; border-radius: 14px !important; flex-shrink: 0 !important; }
 .sb-title { font-size: 18.5px !important; line-height: 1.2 !important; }
 .sb-sub { font-size: 12.5px !important; margin-top: 2px !important; }
+
+/* Mèo đạp xe chạy cố định sát mép dưới màn hình (không cần cuộn xuống mới thấy, không che nút bấm) */
+.cat-footer {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 92px !important;
+  margin-top: 0 !important;
+  background: transparent !important;
+  border-top: none !important;
+  z-index: 800 !important;
+  pointer-events: none !important;
+}
+.cat-road-line {
+  bottom: 2px !important;
+  opacity: 0.55;
+}
+.cat-rider-track {
+  bottom: 2px !important;
+  height: 82px !important;
+  width: 205px !important;
+  pointer-events: auto !important;
+}
