@@ -133,8 +133,24 @@ export default async function handler(req, res) {
       const q = room.questions[room.currentQ];
       if (!q) return sendJson(res, 200, { room, me: user.username });
 
-      // Wrong answer -> no penalty, opponent can still answer!
+      // Wrong answer -> deduct HP from the player who chose wrong!
       if (optIdx !== q.correctIdx) {
+        const wrongDmg = Math.max(5, Math.round((Number(q.dmg) || 10) / 2));
+        attacker.hp = Math.max(0, attacker.hp - wrongDmg);
+        room.updatedAt = now;
+        room.lastEvent = {
+          id: "ev_" + now + "_w_" + Math.random().toString(36).slice(2, 6),
+          type: "wrong",
+          victimSide: isP1 ? "p1" : "p2",
+          victimName: attacker.displayName,
+          dmg: wrongDmg,
+          word: q.word
+        };
+        if (attacker.hp <= 0) {
+          room.status = "finished";
+          room.winner = isP1 ? "p2" : "p1";
+        }
+        await blobWriteJson(path, room);
         return sendJson(res, 200, { room, me: user.username, wrong: true });
       }
 

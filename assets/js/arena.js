@@ -104,6 +104,25 @@
   function triggerHitAnim(ev) {
     if (!ev || ev.id === lastRenderedEventId) return;
     lastRenderedEventId = ev.id;
+    if (ev.type === "wrong") {
+      playArenaHitSfx();
+      const vic = ev.victimSide;
+      animState = {
+        p1: vic === "p1" ? "ar-hit" : "",
+        p2: vic === "p2" ? "ar-hit" : "",
+        burstSide: vic,
+        burstText: `-${ev.dmg} HP`,
+        banner: `💢 ${ev.victimName} chọn sai đáp án! Bị trừ -${ev.dmg} HP!`
+      };
+      setTimeout(() => {
+        animState.p1 = "";
+        animState.p2 = "";
+        animState.burstSide = "";
+        animState.burstText = "";
+        if (screen === "battle") render();
+      }, 850);
+      return;
+    }
     if (ev.type !== "hit") {
       animState.banner = ev.text || "";
       return;
@@ -177,13 +196,38 @@
       if (!match || match.status !== "playing" || match.currentQ !== targetQ) return;
       const missRate = botLevel === "easy" ? 0.35 : (botLevel === "medium" ? 0.20 : 0.10);
       if (Math.random() < missRate) {
-        animState.banner = `😅 ${match.p2.displayName} vừa chọn nhầm đáp án! Nhanh tay tấn công!`;
-        render();
-        scheduleBotTurn();
+        applyLocalWrong("p2");
+        if (match && match.status === "playing") scheduleBotTurn();
         return;
       }
       applyLocalHit("p2");
     }, delay);
+  }
+
+  function applyLocalWrong(victimSide) {
+    if (!match || match.status !== "playing") return;
+    const q = match.questions[match.currentQ];
+    if (!q) return;
+    const victim = victimSide === "p1" ? match.p1 : match.p2;
+    const wrongDmg = Math.max(5, Math.round((Number(q.dmg) || 10) / 2));
+    victim.hp = Math.max(0, victim.hp - wrongDmg);
+    const ev = {
+      id: "ev_" + Date.now() + "_w_" + Math.random().toString(36).slice(2, 6),
+      type: "wrong",
+      victimSide,
+      victimName: victim.displayName,
+      dmg: wrongDmg,
+      word: q.word
+    };
+    match.lastEvent = ev;
+    triggerHitAnim(ev);
+    if (victim.hp <= 0) {
+      match.status = "finished";
+      match.winner = victimSide === "p1" ? "p2" : "p1";
+      screen = "result";
+      clearTimers();
+    }
+    render();
   }
 
   function applyLocalHit(attackerSide) {
@@ -359,8 +403,7 @@
     if (mode === "bot") {
       if (optIdx !== q.correctIdx) {
         wrongPickedSet.add(optIdx);
-        animState.banner = "❌ Chưa đúng (không bị trừ máu) — thử chọn lại trước khi máy trả lời!";
-        render();
+        applyLocalWrong("p1");
         return;
       }
       if (botTimerId) { clearTimeout(botTimerId); botTimerId = null; }
@@ -368,12 +411,8 @@
       return;
     }
 
-    if (optIdx !== q.correctIdx) {
-      wrongPickedSet.add(optIdx);
-      animState.banner = "❌ Chưa đúng (không bị trừ máu) — chọn lại nhanh!";
-      render();
-      return;
-    }
+    const isWrongLocal = optIdx !== q.correctIdx;
+    if (isWrongLocal) wrongPickedSet.add(optIdx);
 
     try {
       const resp = await fetch("/api/arena", {
@@ -384,8 +423,9 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (data.room) {
+        const prevQ = match.currentQ;
         match = data.room;
-        wrongPickedSet.clear();
+        if (match.currentQ !== prevQ) wrongPickedSet.clear();
         if (match.lastEvent) triggerHitAnim(match.lastEvent);
         if (match.status === "finished") {
           screen = "result";
@@ -443,7 +483,7 @@
             <div class="ar-rules-box">
               <strong>📜 Luật chơi:</strong>
               Chọn nghĩa đúng của từ Flashcard <strong>nhanh hơn đối thủ</strong> để tấn công (Dễ -8 HP • Trung bình -12 HP • Khó -18 HP).
-              Trả lời sai <strong>không bị trừ máu</strong>. Mỗi đòn trúng rơi vật phẩm ngẫu nhiên:
+              Trả lời sai <strong>cũng bị trừ máu</strong> (Dễ -5 • Trung bình -6 • Khó -9 HP). Mỗi đòn trúng rơi vật phẩm ngẫu nhiên:
               <em>❄️ Đóng băng đối thủ • ⚡ Đánh miễn phí • 🔥 x2 Sát thương • 💚 Hồi máu</em>!
             </div>
           </div>
