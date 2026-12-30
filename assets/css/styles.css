@@ -4036,3 +4036,32 @@ kbd {
   width: 205px !important;
   pointer-events: auto !important;
 }
+
+/* Chú mèo cắt phông bên trái khung trích dẫn Nelson Mandela */
+.hero-banner-with-cat {
+  display: flex !important;
+  align-items: center !important;
+  gap: 20px !important;
+  padding: 16px 24px !important;
+}
+.hero-cat-cutout {
+  width: 114px;
+  height: auto;
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.12));
+  transition: transform 0.2s ease;
+}
+.hero-cat-cutout:hover {
+  transform: scale(1.05) rotate(-2deg);
+}
+@media (max-width: 600px) {
+  .hero-banner-with-cat {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px !important;
+  }
+  .hero-cat-cutout {
+    width: 96px;
+  }
+}
