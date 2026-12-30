@@ -69,7 +69,7 @@
   let pendingProtectedView = null;
   let pendingProtectedAction = null;
 
-  const PROTECTED_VIEWS = new Set(["listening", "reading", "speaking", "writing", "vocab", "ai", "admin"]);
+  const PROTECTED_VIEWS = new Set(["listening", "reading", "speaking", "writing", "vocab", "ai", "arena", "admin"]);
 
   function requireLogin(reasonMsg, afterLoginFn) {
     if (currentUser) return true;
@@ -999,7 +999,9 @@
     if (viewName === "speaking") showSpeakingCatalog();
     if (viewName === "writing") showWritingCatalog();
     if (viewName === "vocab") { vocabNavStack = []; activeVocabDeck = null; refreshVocabView(); }
+    if (prevView === "arena" && viewName !== "arena" && window.arena) window.arena.leave();
     if (viewName === "ai") renderAiMessages();
+    if (viewName === "arena" && window.arena) window.arena.init();
     if (viewName === "admin") {
       if (!(currentUser && currentUser.isAdmin)) {
         showToast("Chỉ quản trị viên mới có quyền xem mục này.");

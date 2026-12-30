@@ -121,7 +121,7 @@ function safeBlobKey(str) {
   return encodeURIComponent(String(str || "").toLowerCase());
 }
 
-async function blobReadJson(pathname) {
+export async function blobReadJson(pathname) {
   try {
     const res = await get(pathname, { access: "private", useCache: false });
     if (!res || res.statusCode !== 200 || !res.stream) return null;
@@ -134,7 +134,7 @@ async function blobReadJson(pathname) {
   }
 }
 
-async function blobWriteJson(pathname, data) {
+export async function blobWriteJson(pathname, data) {
   await put(pathname, JSON.stringify(data), {
     access: "private",
     addRandomSuffix: false,
