@@ -57,20 +57,22 @@
   }
 
   function buildArenaQuestions(count) {
-    const pool = Array.isArray(window.VOCAB_DATA) ? window.VOCAB_DATA.filter((v) => v && v.word && v.vi) : [];
+    const raw = Array.isArray(window.VOCAB) ? window.VOCAB : (Array.isArray(window.VOCAB_DATA) ? window.VOCAB_DATA : []);
+    const pool = raw.filter((v) => v && v.word && (v.meaning || v.vi));
     const n = Math.max(10, Math.min(30, Number(count) || 20));
     const picked = shuffle(pool).slice(0, n);
     return picked.map((v) => {
-      const distractors = shuffle(pool.filter((x) => x.vi !== v.vi)).slice(0, 3).map((x) => x.vi);
-      const opts = shuffle([v.vi, ...distractors]);
+      const ans = v.meaning || v.vi;
+      const distractors = shuffle(pool.filter((x) => (x.meaning || x.vi) !== ans)).slice(0, 3).map((x) => x.meaning || x.vi);
+      const opts = shuffle([ans, ...distractors]);
       const meta = classifyDifficulty(v);
       return {
         word: v.word,
         ipa: v.ipa || "",
         pos: v.pos || "",
-        meaning: v.vi,
+        meaning: ans,
         options: opts,
-        correctIdx: opts.indexOf(v.vi),
+        correctIdx: opts.indexOf(ans),
         diff: meta.diff,
         diffKey: meta.diffKey,
         dmg: meta.dmg
