@@ -135,9 +135,8 @@
       navigate("listening");
       openListeningExam(setId, partCode);
     } else {
-      state.readPart = partCode;
-      initSetDropdowns();
       navigate("reading");
+      openReadingExam(setId, partCode);
     }
   }
 
@@ -1005,9 +1004,9 @@
     if (viewName === "dashboard") renderHomeCourseCards();
     if (viewName === "syllabus") renderSyllabus();
     if (viewName === "listening") showListeningCatalog();
-    if (viewName === "reading") loadReadingPart(state.readPart);
-    if (viewName === "speaking") renderSpeakingView();
-    if (viewName === "writing") renderWritingView();
+    if (viewName === "reading") showReadingCatalog();
+    if (viewName === "speaking") showSpeakingCatalog();
+    if (viewName === "writing") showWritingCatalog();
     if (viewName === "vocab") { vocabNavStack = []; activeVocabDeck = null; refreshVocabView(); }
     if (viewName === "ai") renderAiMessages();
     if (viewName === "admin") {
@@ -2125,6 +2124,7 @@
     `).join("");
   }
 
+  let speakingActiveItemIdx = null;
   function renderSpeakingView() {
     const groups = (window.SW_DATA && window.SW_DATA.speaking) || [];
     const tabsEl = document.getElementById("speakingTabs");
@@ -2138,6 +2138,7 @@
     const grp = groups[state.speakTabIdx] || groups[0];
 
     const itemsHtml = grp.items.map((it, iIdx) => {
+      if (speakingActiveItemIdx !== null && iIdx !== speakingActiveItemIdx) return "";
       const uid = `${grp.id}_${iIdx}`;
       const timerDispId = `spk_timer_${uid}`;
       const recBoxId = `spk_rec_${uid}`;
@@ -2283,6 +2284,7 @@
   }
 
   // ===== WRITING (ĐỦ 8 CÂU CHIA 3 PHẦN CHUẨN IIG) =====
+  let writingActiveItemIdx = null;
   function renderWritingView() {
     const groups = (window.SW_DATA && window.SW_DATA.writing) || [];
     const tabsEl = document.getElementById("writingTabs");
@@ -2297,7 +2299,8 @@
     let bodyHtml = "";
 
     if (grp.type === "pictures") {
-      bodyHtml = grp.items.map((it) => {
+      bodyHtml = grp.items.map((it, iIdx) => {
+        if (writingActiveItemIdx !== null && iIdx !== writingActiveItemIdx) return "";
         const draft = state.writingDrafts[it.id] || "";
         return `<div class="q-card">
           <div class="q-header">
@@ -2318,7 +2321,8 @@
         </div>`;
       }).join("");
     } else if (grp.type === "emails") {
-      bodyHtml = grp.items.map((it) => {
+      bodyHtml = grp.items.map((it, iIdx) => {
+        if (writingActiveItemIdx !== null && iIdx !== writingActiveItemIdx) return "";
         const draft = state.writingDrafts[it.id] || "";
         const wc = countWords(draft);
         return `<div class="q-card">
@@ -2984,6 +2988,18 @@
           }
           if (targetView === "listening" && state.currentView === "listening" && listeningInPractice && targetDepth === 0) {
             backToListeningCatalog(true);
+            return;
+          }
+          if (targetView === "reading" && state.currentView === "reading" && readingInPractice && targetDepth === 0) {
+            backToReadingCatalog(true);
+            return;
+          }
+          if (targetView === "speaking" && state.currentView === "speaking" && speakingInPractice && targetDepth === 0) {
+            backToSpeakingCatalog(true);
+            return;
+          }
+          if (targetView === "writing" && state.currentView === "writing" && writingInPractice && targetDepth === 0) {
+            backToWritingCatalog(true);
             return;
           }
           navigate(targetView, true);
@@ -4029,6 +4045,353 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+
+  // ===== READING: CHIA 3 PART ĐỘC LẬP (ACCORDION) → BẤM PART XEM DANH SÁCH ĐỀ =====
+  let readingInPractice = false;
+  const readingOpenParts = new Set();
+
+  const READING_PARTS_META = [
+    { code: "P5", title: "PART 5: Điền câu ngắn (Incomplete Sentences)", desc: "Ngữ pháp & Từ vựng TOEIC (30 câu/đề)" },
+    { code: "P6", title: "PART 6: Điền đoạn văn (Text Completion)", desc: "Hoàn thành đoạn văn bản & chọn câu phù hợp" },
+    { code: "P7", title: "PART 7: Đọc hiểu (Đơn • Đôi • Ba đoạn)", desc: "Đọc hiểu email, thông báo, bài báo & biểu mẫu" }
+  ];
+
+  function countQuestionsInReadingPart(setObj, partCode) {
+    const pData = setObj && setObj.reading && setObj.reading[partCode];
+    if (!pData) return 0;
+    if (Array.isArray(pData.items)) return pData.items.length;
+    if (Array.isArray(pData.passages)) {
+      return pData.passages.reduce((acc, ps) => acc + ((ps.questions && ps.questions.length) || 0), 0);
+    }
+    return 0;
+  }
+
+  function getReadingPartProgress(setObj, partCode) {
+    const pData = setObj && setObj.reading && setObj.reading[partCode];
+    if (!pData) return { total: 0, answered: 0, correct: 0, submitted: false };
+    const scopeKey = `${setObj.id}_reading_${partCode}`;
+    const submitted = Boolean(state.submittedParts && state.submittedParts[scopeKey]);
+    let total = 0, answered = 0, correct = 0;
+    if (Array.isArray(pData.items)) {
+      pData.items.forEach((it) => {
+        total++;
+        const uid = `${setObj.id}_${it.id}`;
+        const ans = state.answers[uid];
+        if (ans) {
+          answered++;
+          if (ans === it.answer) correct++;
+        }
+      });
+    } else if (Array.isArray(pData.passages)) {
+      pData.passages.forEach((ps) => {
+        (ps.questions || []).forEach((q) => {
+          total++;
+          const uid = `${setObj.id}_${ps.id}_${q.no}`;
+          const ans = state.answers[uid];
+          if (ans) {
+            answered++;
+            if (ans === q.answer) correct++;
+          }
+        });
+      });
+    }
+    return { total, answered, correct, submitted };
+  }
+
+  function showReadingCatalog() {
+    readingInPractice = false;
+    document.getElementById("readingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("readingPracticeStage")?.classList.add("hidden");
+    renderReadingCatalog();
+  }
+
+  function backToReadingCatalog(fromPopState) {
+    readingInPractice = false;
+    document.getElementById("readingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("readingPracticeStage")?.classList.add("hidden");
+    renderReadingCatalog();
+    if (!fromPopState) pushAppHistory("reading", 0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleReadingPartAccordion(partCode) {
+    if (readingOpenParts.has(partCode)) readingOpenParts.delete(partCode);
+    else readingOpenParts.add(partCode);
+    renderReadingCatalog();
+  }
+
+  function renderReadingCatalog() {
+    const cont = document.getElementById("readingPartAccordion");
+    if (!cont) return;
+    const allSets = Object.values(window.ETS_SETS || {});
+
+    cont.innerHTML = READING_PARTS_META.map((pm) => {
+      const setsForPart = allSets.filter((s) => countQuestionsInReadingPart(s, pm.code) > 0);
+      const totalQs = setsForPart.reduce((sum, s) => sum + countQuestionsInReadingPart(s, pm.code), 0);
+      const doneSets = setsForPart.filter((s) => getReadingPartProgress(s, pm.code).submitted).length;
+      const isOpen = readingOpenParts.has(pm.code);
+
+      const rowsHtml = isOpen
+        ? `<div class="lc-part-body"><div class="lc-timeline">${
+            setsForPart.map((s, idx) => {
+              const num = String(idx + 1).padStart(2, "0");
+              const prog = getReadingPartProgress(s, pm.code);
+              const cleanName = stripDePrefix(s.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+              let rightHtml = '<span class="lc-score-start">Làm bài →</span>';
+              if (prog.submitted && prog.total > 0) {
+                const score10 = ((prog.correct / prog.total) * 10).toFixed(1).replace(/\.0$/, "");
+                rightHtml = `<span class="lc-score-done">✓ ${score10} Điểm (${prog.correct}/${prog.total})</span>`;
+              } else if (prog.answered > 0) {
+                rightHtml = `<span class="lc-score-prog">Đang làm ${prog.answered}/${prog.total}</span>`;
+              }
+              return `<button class="lc-exam-row ${prog.submitted ? "is-done" : ""}" onclick="app.openReadingExam('${s.id}', '${pm.code}')">
+                <div class="lc-exam-left">
+                  <span class="lc-num-badge">${num}</span>
+                  <div>
+                    <div class="lc-exam-title">Đề ${num}: ${escapeHtml(cleanName)}</div>
+                    <div class="lc-exam-sub">${prog.total} câu hỏi • Chấm điểm &amp; giải thích chi tiết</div>
+                  </div>
+                </div>
+                <div class="lc-exam-right">${rightHtml}</div>
+              </button>`;
+            }).join("")
+          }</div></div>`
+        : "";
+
+      return `<div class="lc-part-card ${isOpen ? "is-open" : ""}">
+        <button class="lc-part-head" onclick="app.toggleReadingPartAccordion('${pm.code}')">
+          <div class="lc-part-head-left">
+            <span class="lc-part-chevron">›</span>
+            <div>
+              <div class="lc-part-title">${pm.title}</div>
+              <div class="lc-part-meta">${setsForPart.length} đề thi • ${totalQs} câu hỏi ${doneSets ? `• Đã xong ${doneSets}/${setsForPart.length} đề` : ""}</div>
+            </div>
+          </div>
+          <span class="lc-part-pill">${setsForPart.length} đề</span>
+        </button>
+        ${rowsHtml}
+      </div>`;
+    }).join("");
+  }
+
+  function openReadingExam(setId, partCode) {
+    if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
+    state.currentSetId = setId;
+    state.readPart = partCode;
+    readingOpenParts.add(partCode);
+    readingInPractice = true;
+
+    const readSel = document.getElementById("readSetSelect");
+    if (readSel) readSel.value = setId;
+
+    const pm = READING_PARTS_META.find((p) => p.code === partCode);
+    const cleanName = stripDePrefix(window.ETS_SETS[setId].name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    const titleEl = document.getElementById("readingPracticeTitle");
+    if (titleEl) titleEl.textContent = `📖 ${pm ? pm.title.split("(")[0].trim() : partCode} — ${cleanName}`;
+
+    document.getElementById("readingCatalogStage")?.classList.add("hidden");
+    document.getElementById("readingPracticeStage")?.classList.remove("hidden");
+    pushAppHistory("reading", 1);
+    saveState();
+    loadReadingPart(partCode);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ===== SPEAKING: CHIA 5 PART ĐỘC LẬP (ACCORDION) → BẤM PART XEM DANH SÁCH BÀI =====
+  let speakingInPractice = false;
+  const speakingOpenParts = new Set();
+
+  function showSpeakingCatalog() {
+    stopAudio();
+    speakingInPractice = false;
+    speakingActiveItemIdx = null;
+    document.getElementById("speakingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("speakingPracticeStage")?.classList.add("hidden");
+    renderSpeakingCatalog();
+  }
+
+  function backToSpeakingCatalog(fromPopState) {
+    stopAudio();
+    speakingInPractice = false;
+    speakingActiveItemIdx = null;
+    document.getElementById("speakingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("speakingPracticeStage")?.classList.add("hidden");
+    renderSpeakingCatalog();
+    if (!fromPopState) pushAppHistory("speaking", 0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleSpeakingPartAccordion(partIdx) {
+    if (speakingOpenParts.has(partIdx)) speakingOpenParts.delete(partIdx);
+    else speakingOpenParts.add(partIdx);
+    renderSpeakingCatalog();
+  }
+
+  function renderSpeakingCatalog() {
+    const cont = document.getElementById("speakingPartAccordion");
+    const groups = (window.SW_DATA && window.SW_DATA.speaking) || [];
+    if (!cont || !groups.length) return;
+
+    cont.innerHTML = groups.map((g, gIdx) => {
+      const isOpen = speakingOpenParts.has(gIdx);
+      const items = g.items || [];
+      const rowsHtml = isOpen
+        ? `<div class="lc-part-body"><div class="lc-timeline">${
+            items.map((it, iIdx) => {
+              const num = String(iIdx + 1).padStart(2, "0");
+              const preview = it.question || (it.rawText ? it.rawText.slice(0, 68) + "..." : (it.prompt ? it.prompt.slice(0, 68) + "..." : "Bài luyện nói có giọng mẫu & thu âm"));
+              return `<button class="lc-exam-row" onclick="app.openSpeakingTask(${gIdx}, ${iIdx})">
+                <div class="lc-exam-left">
+                  <span class="lc-num-badge">${num}</span>
+                  <div>
+                    <div class="lc-exam-title">${escapeHtml(it.no || ("Bài " + num))}</div>
+                    <div class="lc-exam-sub">Chuẩn bị ${it.prepSec || 0}s • Trả lời ${it.speakSec || 0}s • ${escapeHtml(preview)}</div>
+                  </div>
+                </div>
+                <div class="lc-exam-right"><span class="lc-score-start">Luyện nói →</span></div>
+              </button>`;
+            }).join("")
+          }</div></div>`
+        : "";
+
+      return `<div class="lc-part-card ${isOpen ? "is-open" : ""}">
+        <button class="lc-part-head" onclick="app.toggleSpeakingPartAccordion(${gIdx})">
+          <div class="lc-part-head-left">
+            <span class="lc-part-chevron">›</span>
+            <div>
+              <div class="lc-part-title">PART ${gIdx + 1}: ${escapeHtml(g.tabLabel)}</div>
+              <div class="lc-part-meta">${items.length} bài tập • Có âm thanh mẫu &amp; thu âm kiểm tra</div>
+            </div>
+          </div>
+          <span class="lc-part-pill">${items.length} câu</span>
+        </button>
+        ${rowsHtml}
+      </div>`;
+    }).join("");
+  }
+
+  function openSpeakingTask(groupIdx, itemIdx) {
+    const groups = (window.SW_DATA && window.SW_DATA.speaking) || [];
+    const grp = groups[groupIdx];
+    if (!grp) return;
+    stopAudio();
+    state.speakTabIdx = groupIdx;
+    speakingActiveItemIdx = itemIdx;
+    speakingOpenParts.add(groupIdx);
+    speakingInPractice = true;
+
+    const it = (grp.items || [])[itemIdx];
+    const titleEl = document.getElementById("speakingPracticeTitle");
+    if (titleEl) titleEl.textContent = `🎙️ PART ${groupIdx + 1}: ${grp.tabLabel} — ${it ? it.no : ""}`;
+
+    document.getElementById("speakingCatalogStage")?.classList.add("hidden");
+    document.getElementById("speakingPracticeStage")?.classList.remove("hidden");
+    pushAppHistory("speaking", 1);
+    renderSpeakingView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ===== WRITING: CHIA 3 PART ĐỘC LẬP (ACCORDION) → BẤM PART XEM DANH SÁCH BÀI =====
+  let writingInPractice = false;
+  const writingOpenParts = new Set();
+
+  function showWritingCatalog() {
+    writingInPractice = false;
+    writingActiveItemIdx = null;
+    document.getElementById("writingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("writingPracticeStage")?.classList.add("hidden");
+    renderWritingCatalog();
+  }
+
+  function backToWritingCatalog(fromPopState) {
+    writingInPractice = false;
+    writingActiveItemIdx = null;
+    document.getElementById("writingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("writingPracticeStage")?.classList.add("hidden");
+    renderWritingCatalog();
+    if (!fromPopState) pushAppHistory("writing", 0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleWritingPartAccordion(partIdx) {
+    if (writingOpenParts.has(partIdx)) writingOpenParts.delete(partIdx);
+    else writingOpenParts.add(partIdx);
+    renderWritingCatalog();
+  }
+
+  function renderWritingCatalog() {
+    const cont = document.getElementById("writingPartAccordion");
+    const groups = (window.SW_DATA && window.SW_DATA.writing) || [];
+    if (!cont || !groups.length) return;
+
+    cont.innerHTML = groups.map((g, gIdx) => {
+      const isOpen = writingOpenParts.has(gIdx);
+      const items = g.items || [];
+      const doneCount = items.filter((it) => (state.writingDrafts[it.id] || "").trim().length > 0).length;
+
+      const rowsHtml = isOpen
+        ? `<div class="lc-part-body"><div class="lc-timeline">${
+            items.map((it, iIdx) => {
+              const num = String(iIdx + 1).padStart(2, "0");
+              const draft = (state.writingDrafts[it.id] || "").trim();
+              const wc = countWords(draft);
+              const subText = it.kwDisplay
+                ? `Từ bắt buộc: ${it.kwDisplay}`
+                : (it.subject ? `Chủ đề: ${it.subject}` : (it.prompt ? it.prompt.slice(0, 72) + "..." : "Bài luyện viết kèm bài mẫu"));
+              const rightHtml = wc > 0
+                ? `<span class="lc-score-done">✓ Đã viết ${wc} từ</span>`
+                : '<span class="lc-score-start">Viết bài →</span>';
+
+              return `<button class="lc-exam-row ${wc > 0 ? "is-done" : ""}" onclick="app.openWritingTask(${gIdx}, ${iIdx})">
+                <div class="lc-exam-left">
+                  <span class="lc-num-badge">${num}</span>
+                  <div>
+                    <div class="lc-exam-title">${escapeHtml(it.no || ("Bài " + num))}</div>
+                    <div class="lc-exam-sub">${escapeHtml(subText)}</div>
+                  </div>
+                </div>
+                <div class="lc-exam-right">${rightHtml}</div>
+              </button>`;
+            }).join("")
+          }</div></div>`
+        : "";
+
+      return `<div class="lc-part-card ${isOpen ? "is-open" : ""}">
+        <button class="lc-part-head" onclick="app.toggleWritingPartAccordion(${gIdx})">
+          <div class="lc-part-head-left">
+            <span class="lc-part-chevron">›</span>
+            <div>
+              <div class="lc-part-title">PART ${gIdx + 1}: ${escapeHtml(g.tabLabel)}</div>
+              <div class="lc-part-meta">${items.length} bài tập ${doneCount ? `• Đã viết ${doneCount}/${items.length} bài` : "• Lưu nháp tự động & có bài mẫu"}</div>
+            </div>
+          </div>
+          <span class="lc-part-pill">${items.length} câu</span>
+        </button>
+        ${rowsHtml}
+      </div>`;
+    }).join("");
+  }
+
+  function openWritingTask(groupIdx, itemIdx) {
+    const groups = (window.SW_DATA && window.SW_DATA.writing) || [];
+    const grp = groups[groupIdx];
+    if (!grp) return;
+    state.writeTabIdx = groupIdx;
+    writingActiveItemIdx = itemIdx;
+    writingOpenParts.add(groupIdx);
+    writingInPractice = true;
+
+    const it = (grp.items || [])[itemIdx];
+    const titleEl = document.getElementById("writingPracticeTitle");
+    if (titleEl) titleEl.textContent = `✍️ PART ${groupIdx + 1}: ${grp.tabLabel} — ${it ? it.no : ""}`;
+
+    document.getElementById("writingCatalogStage")?.classList.add("hidden");
+    document.getElementById("writingPracticeStage")?.classList.remove("hidden");
+    pushAppHistory("writing", 1);
+    renderWritingView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   window.app = {
     state,
     navigate,
@@ -4104,7 +4467,16 @@
     deleteFeedbackItem,
     toggleListeningPartAccordion,
     openListeningExam,
-    backToListeningCatalog
+    backToListeningCatalog,
+    toggleReadingPartAccordion,
+    openReadingExam,
+    backToReadingCatalog,
+    toggleSpeakingPartAccordion,
+    openSpeakingTask,
+    backToSpeakingCatalog,
+    toggleWritingPartAccordion,
+    openWritingTask,
+    backToWritingCatalog
   };
 
   if (document.readyState === "loading") {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261226w" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261226x" />
 </head>
 <body>
   <div class="app-shell">
@@ -163,62 +163,96 @@
           </div>
         </section>
 
-        <!-- 4. READING (PART 5 - 7) -->
+        <!-- 4. READING (CHIA 3 PART ĐỘC LẬP • BẤM TỪNG PART XEM DANH SÁCH ĐỀ) -->
         <section id="view-reading" class="view">
-          <div class="page-header">
-            <div>
-              <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
-              <h2>📖 Reading (Part 5 – Part 7)</h2>
+          <!-- BƯỚC 1: DANH SÁCH 3 PART & ĐỀ THI READING -->
+          <div id="readingCatalogStage">
+            <div class="page-header" style="margin-bottom:14px;">
+              <div>
+                <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
+                <h2>📖 Luyện Đọc TOEIC (Reading)</h2>
+                <div style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">Chọn từng Part bên dưới để mở danh sách đề luyện tập.</div>
+              </div>
             </div>
-            <div class="set-picker-box">
-              <label for="readSetSelect">📚 Chọn bộ đề:</label>
-              <select id="readSetSelect" onchange="app.switchEtsSet(this.value)"></select>
-            </div>
+            <div id="readingPartAccordion" class="lc-accordion-list"></div>
           </div>
 
-          <div class="part-tabs" id="readingPartTabs">
-            <button class="part-tab active" data-part="P5" onclick="app.loadReadingPart('P5')">Part 5: Điền câu ngắn (30 câu)</button>
-            <button class="part-tab" data-part="P6" onclick="app.loadReadingPart('P6')">Part 6: Điền đoạn văn</button>
-            <button class="part-tab" data-part="P7" onclick="app.loadReadingPart('P7')">Part 7: Đọc hiểu (Đơn • Đôi • Ba đoạn)</button>
-          </div>
-
-          <div class="toolbar-card">
-            <div class="toolbar-group">
-              <span>⏱️ Đồng hồ Reading: <strong id="readingTimerText" class="mono-timer">75:00</strong></span>
-              <button class="btn-outline btn-sm" id="readingTimerBtn" onclick="app.toggleReadingTimer()">▶ Bắt đầu bấm giờ</button>
-              <button class="btn-outline btn-sm" onclick="app.resetReadingTimer()">↺ Đặt lại 75:00</button>
+          <!-- BƯỚC 2: PHÒNG LÀM BÀI CỦA 1 ĐỀ READING CỤ THỂ -->
+          <div id="readingPracticeStage" class="hidden">
+            <div class="page-header">
+              <div>
+                <button class="back-link-btn" onclick="app.backToReadingCatalog()">← Danh sách 3 Part &amp; Đề</button>
+                <h2 id="readingPracticeTitle">📖 Reading</h2>
+              </div>
+              <div class="set-picker-box hidden">
+                <select id="readSetSelect" onchange="app.switchEtsSet(this.value)"></select>
+              </div>
             </div>
-            <div class="toolbar-group">
-              <span class="score-live" id="readingPartScore">Kết quả phần này: 0 / 544 câu đúng</span>
-            </div>
-          </div>
 
-          <div id="readingGuideBox" class="guide-banner"></div>
-          <div id="readingContainer" class="question-stack"></div>
+            <div class="toolbar-card">
+              <div class="toolbar-group">
+                <span>⏱️ Đồng hồ Reading: <strong id="readingTimerText" class="mono-timer">75:00</strong></span>
+                <button class="btn-outline btn-sm" id="readingTimerBtn" onclick="app.toggleReadingTimer()">▶ Bắt đầu bấm giờ</button>
+                <button class="btn-outline btn-sm" onclick="app.resetReadingTimer()">↺ Đặt lại 75:00</button>
+              </div>
+              <div class="toolbar-group">
+                <span class="score-live" id="readingPartScore">Kết quả phần này: 0 / 0 câu đúng</span>
+              </div>
+            </div>
+
+            <div id="readingGuideBox" class="guide-banner"></div>
+            <div id="readingContainer" class="question-stack"></div>
+          </div>
         </section>
 
-        <!-- 5. SPEAKING (11 CÂU) -->
+        <!-- 5. SPEAKING (CHIA 5 PART ĐỘC LẬP • BẤM TỪNG PART XEM DANH SÁCH CÂU) -->
         <section id="view-speaking" class="view">
-          <div class="page-header">
-            <div>
-              <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
-              <h2>🎙️ Speaking (Câu 1 – Câu 11)</h2>
+          <div id="speakingCatalogStage">
+            <div class="page-header" style="margin-bottom:14px;">
+              <div>
+                <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
+                <h2>🎙️ Luyện Nói TOEIC (Speaking)</h2>
+                <div style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">Chọn từng Part bên dưới để mở danh sách bài luyện nói.</div>
+              </div>
             </div>
+            <div id="speakingPartAccordion" class="lc-accordion-list"></div>
           </div>
-          <div class="part-tabs" id="speakingTabs"></div>
-          <div id="speakingContainer" class="question-stack"></div>
+
+          <div id="speakingPracticeStage" class="hidden">
+            <div class="page-header">
+              <div>
+                <button class="back-link-btn" onclick="app.backToSpeakingCatalog()">← Danh sách 5 Part Speaking</button>
+                <h2 id="speakingPracticeTitle">🎙️ Speaking</h2>
+              </div>
+            </div>
+            <div class="part-tabs hidden" id="speakingTabs"></div>
+            <div id="speakingContainer" class="question-stack"></div>
+          </div>
         </section>
 
-        <!-- 6. WRITING (8 CÂU) -->
+        <!-- 6. WRITING (CHIA 3 PART ĐỘC LẬP • BẤM TỪNG PART XEM DANH SÁCH BÀI) -->
         <section id="view-writing" class="view">
-          <div class="page-header">
-            <div>
-              <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
-              <h2>✍️ Writing (Câu 1 – Câu 8)</h2>
+          <div id="writingCatalogStage">
+            <div class="page-header" style="margin-bottom:14px;">
+              <div>
+                <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
+                <h2>✍️ Luyện Viết TOEIC (Writing)</h2>
+                <div style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">Chọn từng Part bên dưới để mở danh sách bài luyện viết.</div>
+              </div>
             </div>
+            <div id="writingPartAccordion" class="lc-accordion-list"></div>
           </div>
-          <div class="part-tabs" id="writingTabs"></div>
-          <div id="writingContainer" class="question-stack"></div>
+
+          <div id="writingPracticeStage" class="hidden">
+            <div class="page-header">
+              <div>
+                <button class="back-link-btn" onclick="app.backToWritingCatalog()">← Danh sách 3 Part Writing</button>
+                <h2 id="writingPracticeTitle">✍️ Writing</h2>
+              </div>
+            </div>
+            <div class="part-tabs hidden" id="writingTabs"></div>
+            <div id="writingContainer" class="question-stack"></div>
+          </div>
         </section>
 
         <!-- 7. EZ VOCAB FLASHCARD (CHỌN BỘ TRƯỚC -> BẤM VÀO MỚI HIỆN PHẦN HỌC) -->
@@ -442,64 +476,64 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="data/vocab.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t1.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t2.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t3.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t4.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t5.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t6.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t7.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t8.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t9.js?v=20261226w"></script>
-  <script src="data/ets2027/data_ets2027_t10.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t2.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t3.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t4.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t5.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t6.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t7.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t8.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t9.js?v=20261226w"></script>
-  <script src="data/ets2024/data_ets2024_t10.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t2.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t3.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t4.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t5.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t6.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t7.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t8.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t9.js?v=20261226w"></script>
-  <script src="data/ets2023/data_ets2023_t10.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t2.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t3.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t4.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t5.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t6.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t7.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t8.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t9.js?v=20261226w"></script>
-  <script src="data/ets2022/data_ets2022_t10.js?v=20261226w"></script>
-  <script src="data/ets2021/data_ets2021.js?v=20261226w"></script>
-  <script src="data/ets2021/data_ets2021_t2.js?v=20261226w"></script>
-  <script src="data/ets2021/data_ets2021_t3.js?v=20261226w"></script>
-  <script src="data/ets2021/data_ets2021_t4.js?v=20261226w"></script>
-  <script src="data/ets2021/data_ets2021_t5.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t2.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t3.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t4.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t5.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t6.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t7.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t8.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t9.js?v=20261226w"></script>
-  <script src="data/ets2020/data_ets2020_t10.js?v=20261226w"></script>
-  <script src="data/data_sw.js?v=20261226w"></script>
-  <script src="assets/js/app.js?v=20261226w"></script>
+  <script src="data/vocab.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t1.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t2.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t3.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t4.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t5.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t6.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t7.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t8.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t9.js?v=20261226x"></script>
+  <script src="data/ets2027/data_ets2027_t10.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t2.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t3.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t4.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t5.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t6.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t7.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t8.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t9.js?v=20261226x"></script>
+  <script src="data/ets2024/data_ets2024_t10.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t2.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t3.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t4.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t5.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t6.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t7.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t8.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t9.js?v=20261226x"></script>
+  <script src="data/ets2023/data_ets2023_t10.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t2.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t3.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t4.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t5.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t6.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t7.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t8.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t9.js?v=20261226x"></script>
+  <script src="data/ets2022/data_ets2022_t10.js?v=20261226x"></script>
+  <script src="data/ets2021/data_ets2021.js?v=20261226x"></script>
+  <script src="data/ets2021/data_ets2021_t2.js?v=20261226x"></script>
+  <script src="data/ets2021/data_ets2021_t3.js?v=20261226x"></script>
+  <script src="data/ets2021/data_ets2021_t4.js?v=20261226x"></script>
+  <script src="data/ets2021/data_ets2021_t5.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t2.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t3.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t4.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t5.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t6.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t7.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t8.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t9.js?v=20261226x"></script>
+  <script src="data/ets2020/data_ets2020_t10.js?v=20261226x"></script>
+  <script src="data/data_sw.js?v=20261226x"></script>
+  <script src="assets/js/app.js?v=20261226x"></script>
 
   <!-- MODAL GỬI GÓP Ý / FEEDBACK (CHỈ ADMIN ĐỌC ĐƯỢC) -->
   <div id="feedbackModal" class="fb-backdrop hidden" onclick="if(event.target===this) app.closeFeedbackModal()">
