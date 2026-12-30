@@ -4988,6 +4988,83 @@
     showToast("🔄 Bắt đầu lượt làm bài mới!");
   }
 
+
+  // ===== TIẾNG MÈO KÊU "MEO MEO" KHI BẤM VÀO CHÚ MÈO (WEB AUDIO API • 100% THIẾT BỊ) =====
+  let catAudioCtx = null;
+  function synthesizeSingleMeow(ctx, startAt, basePitch, dur) {
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = "sawtooth";
+    osc2.type = "triangle";
+
+    // Đường cong cao độ "m-e-o-o~" tự nhiên của mèo
+    osc.frequency.setValueAtTime(basePitch * 0.85, startAt);
+    osc.frequency.exponentialRampToValueAtTime(basePitch * 1.42, startAt + dur * 0.28);
+    osc.frequency.exponentialRampToValueAtTime(basePitch * 1.18, startAt + dur * 0.62);
+    osc.frequency.exponentialRampToValueAtTime(basePitch * 0.72, startAt + dur);
+
+    osc2.frequency.setValueAtTime(basePitch * 1.7, startAt);
+    osc2.frequency.exponentialRampToValueAtTime(basePitch * 2.8, startAt + dur * 0.28);
+    osc2.frequency.exponentialRampToValueAtTime(basePitch * 1.45, startAt + dur);
+
+    // Bộ lọc formant mô phỏng nguyên âm "e -> o"
+    filter.type = "bandpass";
+    filter.Q.setValueAtTime(3.2, startAt);
+    filter.frequency.setValueAtTime(900, startAt);
+    filter.frequency.exponentialRampToValueAtTime(2150, startAt + dur * 0.26);
+    filter.frequency.exponentialRampToValueAtTime(680, startAt + dur);
+
+    // Âm lượng mượt không bị lách tách
+    gain.gain.setValueAtTime(0.001, startAt);
+    gain.gain.linearRampToValueAtTime(0.24, startAt + 0.05);
+    gain.gain.setValueAtTime(0.22, startAt + dur * 0.55);
+    gain.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+
+    osc.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(startAt);
+    osc2.start(startAt);
+    osc.stop(startAt + dur + 0.03);
+    osc2.stop(startAt + dur + 0.03);
+  }
+
+  function playCatMeow(el, toastMsg) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!catAudioCtx) catAudioCtx = new AC();
+        if (catAudioCtx.state === "suspended") catAudioCtx.resume();
+        const now = catAudioCtx.currentTime + 0.01;
+        // Kêu 2 tiếng "Meo~ meo~" dễ thương
+        synthesizeSingleMeow(catAudioCtx, now, 520, 0.34);
+        synthesizeSingleMeow(catAudioCtx, now + 0.40, 585, 0.38);
+      }
+    } catch {}
+
+    if (el) {
+      el.classList.remove("cat-meow-bounce");
+      void el.offsetWidth;
+      el.classList.add("cat-meow-bounce");
+      try {
+        const rect = el.getBoundingClientRect();
+        const pop = document.createElement("div");
+        pop.className = "cat-meow-float";
+        pop.textContent = "Meo meo~ 🐾";
+        pop.style.left = (rect.left + rect.width / 2) + "px";
+        pop.style.top = Math.max(16, rect.top - 6) + "px";
+        document.body.appendChild(pop);
+        setTimeout(() => pop.remove(), 1150);
+      } catch {}
+    }
+    if (toastMsg) showToast(toastMsg);
+  }
+
   window.app = {
     state,
     navigate,
@@ -5086,7 +5163,8 @@
     erCycleSpeed,
     erSubmitExam,
     erExitRunner,
-    showToast
+    showToast,
+    playCatMeow
   };
 
   if (document.readyState === "loading") {
