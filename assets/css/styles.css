@@ -4006,3 +4006,9 @@ kbd {
   0%   { transform: rotate(-10deg); }
   100% { transform: rotate(12deg); }
 }
+
+/* Phóng to nhẹ logo mèo + tiêu đề TOEIC rất có ích ở góc trên bên trái */
+.sb-brand { gap: 12px !important; padding: 18px 16px !important; }
+.sb-logo { width: 52px !important; height: 52px !important; border-radius: 14px !important; flex-shrink: 0 !important; }
+.sb-title { font-size: 18.5px !important; line-height: 1.2 !important; }
+.sb-sub { font-size: 12.5px !important; margin-top: 2px !important; }
