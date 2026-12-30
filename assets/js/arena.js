@@ -294,7 +294,7 @@
   function startPvpPolling() {
     if (pollTimerId) clearInterval(pollTimerId);
     pollTimerId = setInterval(async () => {
-      if (!match || !match.roomId || mode !== "pvp") return;
+      if (document.hidden || !match || !match.roomId || mode !== "pvp") return;
       try {
         const resp = await fetch("/api/arena?roomId=" + encodeURIComponent(match.roomId), { credentials: "same-origin" });
         if (!resp.ok) return;
@@ -318,7 +318,7 @@
           render();
         }
       } catch {}
-    }, 1100);
+    }, 1500);
   }
 
   function startFreezeTicker() {

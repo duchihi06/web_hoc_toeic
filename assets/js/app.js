@@ -80,14 +80,19 @@
     return false;
   }
 
-  function saveState() {
+  function saveState(immediate) {
     if (currentUser) {
       saveUserLocalCache();
     }
     updateGlobalStats();
     if (currentUser && dbApiAvailable) {
       if (syncTimerId) clearTimeout(syncTimerId);
-      syncTimerId = setTimeout(() => syncToCloud(false), 500);
+      if (immediate) {
+        syncTimerId = null;
+        syncToCloud(false);
+      } else {
+        syncTimerId = setTimeout(() => { syncTimerId = null; syncToCloud(false); }, 2500);
+      }
     }
   }
 
@@ -430,7 +435,7 @@
       const pwEl = document.getElementById("authPassword");
       if (pwEl) pwEl.value = "";
       updateAuthHeaderUI();
-      sendAnalyticsPing(state.currentView);
+      sendAnalyticsPing(state.currentView, true);
       closeAuthModal();
 
       if (pendingProtectedView) {
@@ -1282,7 +1287,7 @@
     state.submittedParts = state.submittedParts || {};
     state.submittedParts[scopeKey] = true;
     recordExamHistory(curSet, skill, partCode);
-    saveState();
+    saveState(true);
     examAttemptStartedAt = 0;
     if (skill === "listening") openListeningExam(curSet.id, partCode, true, true);
     else openReadingExam(curSet.id, partCode, true, true);
@@ -3006,7 +3011,8 @@
     if (PROTECTED_VIEWS.has(initView)) pendingProtectedView = initView;
     navigate("dashboard", true);
     checkAuthSession();
-    setInterval(() => sendAnalyticsPing(state.currentView), 5 * 60 * 1000);
+    setInterval(() => sendAnalyticsPing(state.currentView, false), 15 * 60 * 1000);
+    window.addEventListener("pagehide", () => { if (syncTimerId && currentUser && dbApiAvailable) { clearTimeout(syncTimerId); syncTimerId = null; syncToCloud(false); } });
   }
 
 
@@ -3591,10 +3597,15 @@
     }
   }
 
-  function sendAnalyticsPing(viewName) {
+  function sendAnalyticsPing(viewName, force) {
     try {
       const h = window.location.hostname || "";
       if (window.location.protocol === "file:" || h === "localhost" || h === "127.0.0.1") return;
+      if (!force && document.hidden) return;
+      const now = Date.now();
+      const last = Number(sessionStorage.getItem("toeic_last_ping_ms") || 0);
+      if (!force && now - last < 15 * 60 * 1000) return;
+      sessionStorage.setItem("toeic_last_ping_ms", String(now));
       fetch("/api/track", {
         method: "POST",
         credentials: "same-origin",
