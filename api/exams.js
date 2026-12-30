@@ -1,7 +1,9 @@
+import arenaHandler from "./_arena_handler.js";
 import { metric } from "@vercel/functions";
 import { hasDatabaseUrl, getSessionUser, getExamCatalog, upsertExamCatalogItem, readJsonBody, sendJson } from "./_db.js";
 
 export default async function handler(req, res) {
+  if (String(req.url || "").includes("__arena=1")) return arenaHandler(req, res);
   const startedAt = performance.now();
   if (!hasDatabaseUrl()) return sendJson(res, 503, { error: "Chưa kết nối cơ sở dữ liệu." });
 

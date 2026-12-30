@@ -5,5 +5,11 @@
     "api/tts.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/arena",
+      "destination": "/api/exams?__arena=1"
+    }
+  ]
 }
