@@ -189,13 +189,8 @@
       }
     }
     if (histSec) {
-      if (currentUser) {
-        histSec.classList.remove("hidden");
-        histSec.innerHTML = `<h3 style="margin:0 0 8px 0; font-size:16px;">📜 Lịch sử làm bài của ${escapeHtml(currentUser.displayName || currentUser.username)}</h3>${renderHistoryRowsHtml(8)}`;
-      } else {
-        histSec.classList.add("hidden");
-        histSec.innerHTML = "";
-      }
+      histSec.classList.add("hidden");
+      histSec.innerHTML = "";
     }
   }
 
