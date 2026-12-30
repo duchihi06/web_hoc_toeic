@@ -4213,25 +4213,63 @@ kbd {
   100% { opacity: 0; transform: translate(-50%, -42px) scale(0.96); }
 }
 
-/* ===== NÚT ICON ZALO NHỎ GỌN BÊN CẠNH NÚT HỎI AI ===== */
+/* ===== NÚT ICON ZALO + LỜI NHẮN GỬI TÀI LIỆU BÊN CẠNH NÚT HỎI AI ===== */
 .zalo-fab {
   position: fixed;
   right: 150px;
   bottom: 22px;
   z-index: 950;
-  width: 46px;
   height: 46px;
+  padding: 4px 5px 4px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid #bfdbfe;
+  color: #1e3a8a;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 104, 255, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.zalo-fab-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #1e40af;
+}
+.zalo-fab-icon {
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: #0068ff;
-  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  text-decoration: none;
-  box-shadow: 0 6px 18px rgba(0, 104, 255, 0.34);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 104, 255, 0.32);
 }
 .zalo-fab:hover {
-  transform: translateY(-2px) scale(1.06);
-  box-shadow: 0 10px 24px rgba(0, 104, 255, 0.42);
+  transform: translateY(-2px);
+  border-color: #0068ff;
+  box-shadow: 0 10px 24px rgba(0, 104, 255, 0.28);
+}
+@media (max-width: 720px) {
+  .zalo-fab {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    background: #0068ff;
+    border-color: #0068ff;
+  }
+  .zalo-fab-text {
+    display: none;
+  }
+  .zalo-fab-icon {
+    width: 100%;
+    height: 100%;
+    box-shadow: none;
+  }
 }
