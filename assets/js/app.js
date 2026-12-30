@@ -4596,9 +4596,7 @@
       if (Array.isArray(pData.items)) {
         pData.items.forEach((it, idx) => {
           const uid = `${setObj.id}_${it.id}`;
-          const segs = partCode === "P1"
-            ? buildP1Segments(it, idx + 1)
-            : buildP2Segments(it, idx + 1);
+          const segs = buildListeningItemSegments(setObj, partCode, it);
           slides.push({
             kind: "single",
             label: `Câu ${idx + 1}`,
@@ -4640,7 +4638,7 @@
             label: qs.length > 1 ? `Câu ${firstNo}–${lastNo}` : `Câu ${firstNo}`,
             numLabel: String(sIdx + 1),
             img: st.img || "",
-            segments: buildP34Segments(st, partCode),
+            segments: buildListeningSetSegments(setObj, partCode, st, sIdx),
             transcript: Array.isArray(st.lines)
               ? st.lines.map((ln) => `${ln.role || "Speaker"}: ${ln.text}`).join("\n")
               : (st.script || ""),
