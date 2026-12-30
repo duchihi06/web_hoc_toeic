@@ -132,9 +132,8 @@
       state.currentSetId = setId;
     }
     if (skill === "listening") {
-      state.listenPart = partCode;
-      initSetDropdowns();
       navigate("listening");
+      openListeningExam(setId, partCode);
     } else {
       state.readPart = partCode;
       initSetDropdowns();
@@ -1005,7 +1004,7 @@
 
     if (viewName === "dashboard") renderHomeCourseCards();
     if (viewName === "syllabus") renderSyllabus();
-    if (viewName === "listening") loadListeningPart(state.listenPart);
+    if (viewName === "listening") showListeningCatalog();
     if (viewName === "reading") loadReadingPart(state.readPart);
     if (viewName === "speaking") renderSpeakingView();
     if (viewName === "writing") renderWritingView();
@@ -2983,6 +2982,10 @@
               return;
             }
           }
+          if (targetView === "listening" && state.currentView === "listening" && listeningInPractice && targetDepth === 0) {
+            backToListeningCatalog(true);
+            return;
+          }
           navigate(targetView, true);
         } finally {
           isHandlingPopState = false;
@@ -3867,6 +3870,165 @@
     } catch {}
   }
 
+
+  // ===== LISTENING: CHIA 4 PART ĐỘC LẬP (ACCORDION) → BẤM PART XEM DANH SÁCH ĐỀ =====
+  let listeningInPractice = false;
+  const listeningOpenParts = new Set();
+
+  const LISTENING_PARTS_META = [
+    { code: "P1", title: "PART 1: Mô tả tranh", desc: "Nghe 4 câu mô tả chọn đáp án khớp với hình ảnh HD" },
+    { code: "P2", title: "PART 2: Hỏi – Đáp", desc: "Nghe 1 câu hỏi và 3 câu phản hồi ngắn A, B, C" },
+    { code: "P3", title: "PART 3: Hội thoại & Biểu đồ", desc: "Nghe hội thoại 2–3 người và trả lời bộ câu hỏi" },
+    { code: "P4", title: "PART 4: Độc thoại & Bản đồ", desc: "Nghe bài nói ngắn (thông báo, tin nhắn, giới thiệu)" }
+  ];
+
+  function countQuestionsInListeningPart(setObj, partCode) {
+    const pData = setObj && setObj.listening && setObj.listening[partCode];
+    if (!pData) return 0;
+    if (Array.isArray(pData.items)) return pData.items.length;
+    if (Array.isArray(pData.sets)) {
+      return pData.sets.reduce((acc, st) => acc + ((st.questions && st.questions.length) || 0), 0);
+    }
+    return 0;
+  }
+
+  function getListeningPartProgress(setObj, partCode) {
+    const pData = setObj && setObj.listening && setObj.listening[partCode];
+    if (!pData) return { total: 0, answered: 0, correct: 0, submitted: false };
+    const scopeKey = `${setObj.id}_listening_${partCode}`;
+    const submitted = Boolean(state.submittedParts && state.submittedParts[scopeKey]);
+    let total = 0, answered = 0, correct = 0;
+    if (Array.isArray(pData.items)) {
+      pData.items.forEach((it) => {
+        total++;
+        const uid = `${setObj.id}_${it.id}`;
+        const ans = state.answers[uid];
+        if (ans) {
+          answered++;
+          if (ans === it.answer) correct++;
+        }
+      });
+    } else if (Array.isArray(pData.sets)) {
+      pData.sets.forEach((st) => {
+        (st.questions || []).forEach((q) => {
+          total++;
+          const uid = `${setObj.id}_${st.id}_${q.no}`;
+          const ans = state.answers[uid];
+          if (ans) {
+            answered++;
+            if (ans === q.answer) correct++;
+          }
+        });
+      });
+    }
+    return { total, answered, correct, submitted };
+  }
+
+  function showListeningCatalog() {
+    stopAudio();
+    listeningInPractice = false;
+    document.getElementById("listeningCatalogStage")?.classList.remove("hidden");
+    document.getElementById("listeningPracticeStage")?.classList.add("hidden");
+    renderListeningCatalog();
+  }
+
+  function backToListeningCatalog(fromPopState) {
+    stopAudio();
+    listeningInPractice = false;
+    document.getElementById("listeningCatalogStage")?.classList.remove("hidden");
+    document.getElementById("listeningPracticeStage")?.classList.add("hidden");
+    renderListeningCatalog();
+    if (!fromPopState) pushAppHistory("listening", 0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleListeningPartAccordion(partCode) {
+    if (listeningOpenParts.has(partCode)) {
+      listeningOpenParts.delete(partCode);
+    } else {
+      listeningOpenParts.add(partCode);
+    }
+    renderListeningCatalog();
+  }
+
+  function renderListeningCatalog() {
+    const cont = document.getElementById("listeningPartAccordion");
+    if (!cont) return;
+    const listenSets = getListeningSets();
+
+    cont.innerHTML = LISTENING_PARTS_META.map((pm) => {
+      const setsForPart = listenSets.filter((s) => countQuestionsInListeningPart(s, pm.code) > 0);
+      const totalQs = setsForPart.reduce((sum, s) => sum + countQuestionsInListeningPart(s, pm.code), 0);
+      const doneSets = setsForPart.filter((s) => getListeningPartProgress(s, pm.code).submitted).length;
+      const isOpen = listeningOpenParts.has(pm.code);
+
+      const rowsHtml = isOpen
+        ? `<div class="lc-part-body"><div class="lc-timeline">${
+            setsForPart.map((s, idx) => {
+              const num = String(idx + 1).padStart(2, "0");
+              const prog = getListeningPartProgress(s, pm.code);
+              const cleanName = stripDePrefix(s.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+              let rightHtml = '<span class="lc-score-start">Làm bài →</span>';
+              if (prog.submitted && prog.total > 0) {
+                const score10 = ((prog.correct / prog.total) * 10).toFixed(1).replace(/\.0$/, "");
+                rightHtml = `<span class="lc-score-done">✓ ${score10} Điểm (${prog.correct}/${prog.total})</span>`;
+              } else if (prog.answered > 0) {
+                rightHtml = `<span class="lc-score-prog">Đang làm ${prog.answered}/${prog.total}</span>`;
+              }
+              return `<button class="lc-exam-row ${prog.submitted ? "is-done" : ""}" onclick="app.openListeningExam('${s.id}', '${pm.code}')">
+                <div class="lc-exam-left">
+                  <span class="lc-num-badge">${num}</span>
+                  <div>
+                    <div class="lc-exam-title">Đề ${num}: ${escapeHtml(cleanName)}</div>
+                    <div class="lc-exam-sub">${prog.total} câu hỏi • Audio chuẩn ETS</div>
+                  </div>
+                </div>
+                <div class="lc-exam-right">${rightHtml}</div>
+              </button>`;
+            }).join("")
+          }</div></div>`
+        : "";
+
+      return `<div class="lc-part-card ${isOpen ? "is-open" : ""}">
+        <button class="lc-part-head" onclick="app.toggleListeningPartAccordion('${pm.code}')">
+          <div class="lc-part-head-left">
+            <span class="lc-part-chevron">›</span>
+            <div>
+              <div class="lc-part-title">${pm.title}</div>
+              <div class="lc-part-meta">${setsForPart.length} đề thi • ${totalQs} câu hỏi ${doneSets ? `• Đã xong ${doneSets}/${setsForPart.length} đề` : ""}</div>
+            </div>
+          </div>
+          <span class="lc-part-pill">${setsForPart.length} đề</span>
+        </button>
+        ${rowsHtml}
+      </div>`;
+    }).join("");
+  }
+
+  function openListeningExam(setId, partCode) {
+    if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
+    stopAudio();
+    state.currentSetId = setId;
+    state.listenPart = partCode;
+    listeningOpenParts.add(partCode);
+    listeningInPractice = true;
+
+    const listenSel = document.getElementById("listenSetSelect");
+    if (listenSel) listenSel.value = setId;
+
+    const pm = LISTENING_PARTS_META.find((p) => p.code === partCode);
+    const cleanName = stripDePrefix(window.ETS_SETS[setId].name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    const titleEl = document.getElementById("listeningPracticeTitle");
+    if (titleEl) titleEl.textContent = `🎧 ${pm ? pm.title : partCode} — ${cleanName}`;
+
+    document.getElementById("listeningCatalogStage")?.classList.add("hidden");
+    document.getElementById("listeningPracticeStage")?.classList.remove("hidden");
+    pushAppHistory("listening", 1);
+    saveState();
+    loadListeningPart(partCode);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   window.app = {
     state,
     navigate,
@@ -3939,7 +4101,10 @@
     selectFeedbackRating,
     submitFeedback,
     markFeedbackRead,
-    deleteFeedbackItem
+    deleteFeedbackItem,
+    toggleListeningPartAccordion,
+    openListeningExam,
+    backToListeningCatalog
   };
 
   if (document.readyState === "loading") {

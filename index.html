@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261226v" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261226w" />
 </head>
 <body>
   <div class="app-shell">
@@ -100,61 +100,67 @@
           <div id="homeHistorySection" class="history-card-wrap hidden"></div>
         </section>
 
-        <!-- 3. LISTENING (PART 1 - 4) -->
+        <!-- 3. LISTENING (CHIA 4 PART ĐỘC LẬP • BẤM TỪNG PART XEM DANH SÁCH ĐỀ) -->
         <section id="view-listening" class="view">
-          <div class="page-header">
-            <div>
-              <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
-              <h2>🎧 Listening (Part 1 – Part 4)</h2>
-            </div>
-            <div class="set-picker-box">
-              <label for="listenSetSelect">📚 Chọn bộ đề:</label>
-              <select id="listenSetSelect" onchange="app.switchEtsSet(this.value)"></select>
-            </div>
-          </div>
-
-          <div class="part-tabs" id="listeningPartTabs">
-            <button class="part-tab active" data-part="P1" onclick="app.loadListeningPart('P1')">Part 1: Mô tả tranh</button>
-            <button class="part-tab" data-part="P2" onclick="app.loadListeningPart('P2')">Part 2: Hỏi – Đáp</button>
-            <button class="part-tab" data-part="P3" onclick="app.loadListeningPart('P3')">Part 3: Hội thoại & Biểu đồ</button>
-            <button class="part-tab" data-part="P4" onclick="app.loadListeningPart('P4')">Part 4: Độc thoại & Bản đồ</button>
-          </div>
-
-          <div class="toolbar-card">
-            <div class="toolbar-group">
-              <span>🔊 Tốc độ:</span>
-              <select id="listenSpeedSelect" onchange="app.changeAudioSpeed(this.value)">
-                <option value="0.85">0.85x (Chậm – nghe rõ từng từ)</option>
-                <option value="1" selected>1.0x (Chuẩn băng thi ETS)</option>
-                <option value="1.15">1.15x (Nhanh – luyện phản xạ)</option>
-              </select>
-
-            </div>
-            <div class="toolbar-group" style="gap:14px; flex-wrap:wrap;">
-              <label class="checkbox-lbl">
-                <input type="checkbox" id="peekTranscriptToggle" onchange="app.loadListeningPart(app.state.listenPart, true)" />
-                Hiện sẵn chữ Part 1 &amp; 2
-              </label>
-              <label class="checkbox-lbl" title="Mặc định chuẩn thi thật ETS: Part 1 & 2 đọc rõ A, B, C, D; Part 3 & 4 đọc hội thoại + câu hỏi. Bật ô này nếu muốn đọc luôn cả A, B, C, D ở Part 3 & 4.">
-                <input type="checkbox" id="readP34OptionsToggle" />
-                Đọc cả (A)(B)(C)(D) ở Part 3 &amp; 4
-              </label>
-            </div>
-            <div class="cloud-player-bar">
-              <div class="cp-top-row">
-                <div id="audioLiveStatus" style="font-size:13px; color:#9f1239; font-weight:600;">🔈 Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ</div>
-              </div>
-              <div class="cp-controls">
-                <button id="btnAudioPauseResume" class="btn-cp-toggle" onclick="app.togglePauseAudio()" disabled>▶ Phát / Tạm dừng</button>
-                <input id="audioSeekRange" class="audio-seek-slider" type="range" min="0" max="1000" value="0" oninput="app.seekAudio(this.value)" disabled />
-                <span id="audioTimeText" class="cp-time">00:00 / 544:00</span>
-                <button class="btn-stop-audio" onclick="app.stopAudio()">⏹ Dừng</button>
+          <!-- BƯỚC 1: DANH SÁCH 4 PART & ĐỀ THI -->
+          <div id="listeningCatalogStage">
+            <div class="page-header" style="margin-bottom:14px;">
+              <div>
+                <button class="back-link-btn" onclick="app.navigate('dashboard')">← Quay lại Trang chủ</button>
+                <h2>🎧 Luyện Nghe TOEIC (Listening)</h2>
+                <div style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">Chọn từng Part bên dưới để mở danh sách đề luyện tập.</div>
               </div>
             </div>
+            <div id="listeningPartAccordion" class="lc-accordion-list"></div>
           </div>
 
-          <div id="listeningGuideBox" class="guide-banner"></div>
-          <div id="listeningContainer" class="question-stack"></div>
+          <!-- BƯỚC 2: PHÒNG LÀM BÀI CỦA 1 ĐỀ CỤ THỂ -->
+          <div id="listeningPracticeStage" class="hidden">
+            <div class="page-header">
+              <div>
+                <button class="back-link-btn" onclick="app.backToListeningCatalog()">← Danh sách 4 Part &amp; Đề</button>
+                <h2 id="listeningPracticeTitle">🎧 Listening</h2>
+              </div>
+              <div class="set-picker-box hidden">
+                <select id="listenSetSelect" onchange="app.switchEtsSet(this.value)"></select>
+              </div>
+            </div>
+
+            <div class="toolbar-card">
+              <div class="toolbar-group">
+                <span>🔊 Tốc độ:</span>
+                <select id="listenSpeedSelect" onchange="app.changeAudioSpeed(this.value)">
+                  <option value="0.85">0.85x (Chậm – nghe rõ từng từ)</option>
+                  <option value="1" selected>1.0x (Chuẩn băng thi ETS)</option>
+                  <option value="1.15">1.15x (Nhanh – luyện phản xạ)</option>
+                </select>
+              </div>
+              <div class="toolbar-group" style="gap:14px; flex-wrap:wrap;">
+                <label class="checkbox-lbl">
+                  <input type="checkbox" id="peekTranscriptToggle" onchange="app.loadListeningPart(app.state.listenPart, true)" />
+                  Hiện sẵn chữ Part 1 &amp; 2
+                </label>
+                <label class="checkbox-lbl" title="Mặc định chuẩn thi thật ETS: Part 1 & 2 đọc rõ A, B, C, D; Part 3 & 4 đọc hội thoại + câu hỏi. Bật ô này nếu muốn đọc luôn cả A, B, C, D ở Part 3 & 4.">
+                  <input type="checkbox" id="readP34OptionsToggle" />
+                  Đọc cả (A)(B)(C)(D) ở Part 3 &amp; 4
+                </label>
+              </div>
+              <div class="cloud-player-bar">
+                <div class="cp-top-row">
+                  <div id="audioLiveStatus" style="font-size:13px; color:#9f1239; font-weight:600;">🔈 Bấm <strong>"▶ Bấm để nghe"</strong> ở câu bất kỳ</div>
+                </div>
+                <div class="cp-controls">
+                  <button id="btnAudioPauseResume" class="btn-cp-toggle" onclick="app.togglePauseAudio()" disabled>▶ Phát / Tạm dừng</button>
+                  <input id="audioSeekRange" class="audio-seek-slider" type="range" min="0" max="1000" value="0" oninput="app.seekAudio(this.value)" disabled />
+                  <span id="audioTimeText" class="cp-time">00:00 / 00:00</span>
+                  <button class="btn-stop-audio" onclick="app.stopAudio()">⏹ Dừng</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="listeningGuideBox" class="guide-banner"></div>
+            <div id="listeningContainer" class="question-stack"></div>
+          </div>
         </section>
 
         <!-- 4. READING (PART 5 - 7) -->
@@ -436,64 +442,64 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="data/vocab.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t1.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t2.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t3.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t4.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t5.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t6.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t7.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t8.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t9.js?v=20261226v"></script>
-  <script src="data/ets2027/data_ets2027_t10.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t2.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t3.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t4.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t5.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t6.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t7.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t8.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t9.js?v=20261226v"></script>
-  <script src="data/ets2024/data_ets2024_t10.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t2.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t3.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t4.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t5.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t6.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t7.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t8.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t9.js?v=20261226v"></script>
-  <script src="data/ets2023/data_ets2023_t10.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t2.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t3.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t4.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t5.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t6.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t7.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t8.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t9.js?v=20261226v"></script>
-  <script src="data/ets2022/data_ets2022_t10.js?v=20261226v"></script>
-  <script src="data/ets2021/data_ets2021.js?v=20261226v"></script>
-  <script src="data/ets2021/data_ets2021_t2.js?v=20261226v"></script>
-  <script src="data/ets2021/data_ets2021_t3.js?v=20261226v"></script>
-  <script src="data/ets2021/data_ets2021_t4.js?v=20261226v"></script>
-  <script src="data/ets2021/data_ets2021_t5.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t2.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t3.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t4.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t5.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t6.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t7.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t8.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t9.js?v=20261226v"></script>
-  <script src="data/ets2020/data_ets2020_t10.js?v=20261226v"></script>
-  <script src="data/data_sw.js?v=20261226v"></script>
-  <script src="assets/js/app.js?v=20261226v"></script>
+  <script src="data/vocab.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t1.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t2.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t3.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t4.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t5.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t6.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t7.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t8.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t9.js?v=20261226w"></script>
+  <script src="data/ets2027/data_ets2027_t10.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t2.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t3.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t4.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t5.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t6.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t7.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t8.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t9.js?v=20261226w"></script>
+  <script src="data/ets2024/data_ets2024_t10.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t2.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t3.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t4.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t5.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t6.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t7.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t8.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t9.js?v=20261226w"></script>
+  <script src="data/ets2023/data_ets2023_t10.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t2.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t3.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t4.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t5.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t6.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t7.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t8.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t9.js?v=20261226w"></script>
+  <script src="data/ets2022/data_ets2022_t10.js?v=20261226w"></script>
+  <script src="data/ets2021/data_ets2021.js?v=20261226w"></script>
+  <script src="data/ets2021/data_ets2021_t2.js?v=20261226w"></script>
+  <script src="data/ets2021/data_ets2021_t3.js?v=20261226w"></script>
+  <script src="data/ets2021/data_ets2021_t4.js?v=20261226w"></script>
+  <script src="data/ets2021/data_ets2021_t5.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t2.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t3.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t4.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t5.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t6.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t7.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t8.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t9.js?v=20261226w"></script>
+  <script src="data/ets2020/data_ets2020_t10.js?v=20261226w"></script>
+  <script src="data/data_sw.js?v=20261226w"></script>
+  <script src="assets/js/app.js?v=20261226w"></script>
 
   <!-- MODAL GỬI GÓP Ý / FEEDBACK (CHỈ ADMIN ĐỌC ĐƯỢC) -->
   <div id="feedbackModal" class="fb-backdrop hidden" onclick="if(event.target===this) app.closeFeedbackModal()">
