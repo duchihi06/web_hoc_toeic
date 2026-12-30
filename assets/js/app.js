@@ -167,15 +167,8 @@
     const histSec = document.getElementById("homeHistorySection");
     if (banner) {
       if (currentUser) {
-        banner.className = "auth-gate-banner is-logged-in";
-        banner.innerHTML = `<div>
-            <div class="auth-gate-title">👋 Xin chào, ${escapeHtml(currentUser.displayName || currentUser.username)}</div>
-            <div class="auth-gate-sub">Lịch sử làm bài của bạn được lưu tự động.</div>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn-outline btn-sm" onclick="app.openAuthModal()">👤 Tài khoản &amp; Lịch sử</button>
-            <button class="btn-warn-soft btn-sm" onclick="app.logoutAccount()">🚪 Đăng xuất</button>
-          </div>`;
+        banner.className = "auth-gate-banner hidden";
+        banner.innerHTML = "";
       } else {
         banner.className = "auth-gate-banner";
         banner.innerHTML = `<div>
@@ -208,6 +201,8 @@
         btn.title = "Đăng nhập hoặc đăng ký để làm bài và lưu lịch sử riêng";
       }
     }
+    const logoutBtn = document.getElementById("logoutHeaderBtn");
+    if (logoutBtn) logoutBtn.classList.toggle("hidden", !currentUser);
     const adminBtn = document.getElementById("navAdminBtn");
     if (adminBtn) adminBtn.classList.toggle("hidden", !(currentUser && currentUser.isAdmin));
     const fbFab = document.getElementById("fbFabBtn");
