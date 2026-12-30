@@ -3693,12 +3693,24 @@
     } catch {}
   }
 
+  let adminSearchQuery = "";
+
   function filterAdminUsers(seg, btnEl) {
     adminUserFilter = seg;
     document.querySelectorAll("#adminFilterTabs .vmode-btn").forEach((b) => {
       b.classList.toggle("active", b === btnEl);
     });
     renderAdminStatsUI();
+  }
+
+  function searchAdminUsers(val) {
+    adminSearchQuery = String(val || "").trim().toLowerCase();
+    renderAdminStatsUI();
+    const inp = document.getElementById("adminUserSearchInput");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
   }
 
   function renderAdminStatsUI() {
@@ -3710,92 +3722,177 @@
     }
     const s = adminStatsCache.summary || {};
     const users = Array.isArray(adminStatsCache.users) ? adminStatsCache.users : [];
-    const filtered = users.filter((u) => adminUserFilter === "ALL" || u.segment === adminUserFilter);
-    const stablePct = s.totalUsers ? Math.round((s.stableUsers / s.totalUsers) * 100) : 0;
+    const stableN = Number(s.stableUsers) || 0;
+    const casualN = Number(s.casualUsers) || 0;
+    const guestN = Number(s.totalGuests) || 0;
+    const totalAll = Math.max(1, stableN + casualN + guestN);
+    const stablePct = s.totalUsers ? Math.round((stableN / s.totalUsers) * 100) : 0;
+
+    // Donut SVG geometry (r = 42, C = 263.89)
+    const C = 263.89;
+    const lenStable = (stableN / totalAll) * C;
+    const lenCasual = (casualN / totalAll) * C;
+    const lenGuest = Math.max(0, C - lenStable - lenCasual);
+
+    const maxGuest = Math.max(1, Number(s.totalGuests) || 0, Number(s.last7dGuests) || 0, Number(s.todayGuests) || 0);
+    const barToday = Math.round(((Number(s.todayGuests) || 0) / maxGuest) * 100);
+    const bar7d = Math.round(((Number(s.last7dGuests) || 0) / maxGuest) * 100);
+    const convPct = Math.min(100, Math.max(0, Number(s.conversionRate) || 0));
+
+    const filtered = users.filter((u) => {
+      if (adminUserFilter !== "ALL" && u.segment !== adminUserFilter) return false;
+      if (adminSearchQuery) {
+        const hay = ((u.displayName || "") + " " + (u.username || "")).toLowerCase();
+        if (!hay.includes(adminSearchQuery)) return false;
+      }
+      return true;
+    });
+
+    const numCell = (n, highlight) => {
+      const v = Number(n) || 0;
+      if (v <= 0) return '<span class="adm-zero">0</span>';
+      return `<strong class="${highlight ? "adm-val-hi" : "adm-val"}">${v}</strong>`;
+    };
 
     const rowsHtml = filtered.length
       ? filtered.map((u) => {
           const segBadge = u.segment === "stable"
             ? '<span class="admin-badge stable">🌟 Ổn định</span>'
-            : '<span class="admin-badge casual">🚶 Vãng lai</span>';
+            : '<span class="admin-badge casual">🚶 Ít dùng</span>';
           const onlineDot = u.isOnline ? '<span class="admin-online-dot" title="Đang online"></span>' : "";
           const roleTag = u.isAdmin ? ' <span class="pill-blue" style="font-size:10.5px;">Admin</span>' : "";
           return `<tr>
             <td>${onlineDot}<strong>${escapeHtml(u.displayName)}</strong> <span style="color:var(--text-muted); font-size:12px;">@${escapeHtml(u.username)}</span>${roleTag}</td>
             <td>${segBadge}</td>
-            <td><strong>${u.answersCount}</strong></td>
-            <td>${u.submittedCount}</td>
-            <td>${u.vocabLearned}</td>
-            <td>${u.chatTurns}</td>
-            <td>${u.activeDaysCount} ngày</td>
-            <td style="color:var(--text-muted); font-size:12.5px;">${u.lastActiveAt ? escapeHtml(formatHistoryTime(u.lastActiveAt)) : "—"}</td>
+            <td style="text-align:center;">${numCell(u.answersCount, true)}</td>
+            <td style="text-align:center;">${numCell(u.submittedCount, true)}</td>
+            <td style="text-align:center;">${numCell(u.vocabLearned, false)}</td>
+            <td style="text-align:center;">${numCell(u.chatTurns, false)}</td>
+            <td style="text-align:center;">${u.activeDaysCount > 0 ? `<strong>${u.activeDaysCount}</strong> ngày` : '<span class="adm-zero">0</span>'}</td>
+            <td style="color:var(--text-muted); font-size:12.5px; white-space:nowrap;">${u.lastActiveAt ? escapeHtml(formatHistoryTime(u.lastActiveAt)) : "—"}</td>
           </tr>`;
         }).join("")
-      : '<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:18px;">Chưa có tài khoản nào trong mục này.</td></tr>';
+      : '<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">Không tìm thấy tài khoản nào phù hợp.</td></tr>';
 
     cont.innerHTML = `
-      <div class="admin-kpi-grid">
-        <div class="admin-kpi-card k-stable">
-          <div class="admin-kpi-num" style="color:#15803d;">${s.stableUsers || 0}</div>
-          <div class="admin-kpi-lbl">🌟 User dùng ổn định</div>
-          <div class="admin-kpi-sub">${stablePct}% tổng tài khoản (≥2 ngày hoặc ≥10 câu / ≥1 đề)</div>
-        </div>
-        <div class="admin-kpi-card k-guest">
-          <div class="admin-kpi-num" style="color:#b45309;">${s.totalTransient || 0}</div>
-          <div class="admin-kpi-lbl">🚶 User vãng lai</div>
-          <div class="admin-kpi-sub">${s.totalGuests || 0} khách chưa ĐK • ${s.casualUsers || 0} TK ít dùng</div>
-        </div>
-        <div class="admin-kpi-card k-online">
-          <div class="admin-kpi-num" style="color:#0369a1;">${s.onlineNow || 0}</div>
-          <div class="admin-kpi-lbl">🟢 Đang online (15 phút)</div>
-          <div class="admin-kpi-sub">${s.onlineUsers || 0} đã đăng nhập • ${s.onlineGuests || 0} khách</div>
-        </div>
-        <div class="admin-kpi-card k-total">
-          <div class="admin-kpi-num" style="color:#9f1239;">${s.totalUsers || 0}</div>
-          <div class="admin-kpi-lbl">👥 Tổng tài khoản</div>
-          <div class="admin-kpi-sub">Tỷ lệ đăng ký: ${s.conversionRate || 0}% (${s.totalVisitors || 0} thiết bị)</div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px;">
-        <div style="font-weight:800; font-size:15px; margin-bottom:10px;">🚶 Thống kê khách vãng lai (chưa đăng ký tài khoản)</div>
-        <div class="admin-kpi-grid" style="margin-bottom:0;">
-          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.todayGuests || 0}</div><div class="admin-kpi-sub">Khách hôm nay</div></div>
-          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.last7dGuests || 0}</div><div class="admin-kpi-sub">Khách 7 ngày qua</div></div>
-          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.totalGuests || 0}</div><div class="admin-kpi-sub">Tổng khách chưa ĐK</div></div>
-          <div class="admin-kpi-card"><div class="admin-kpi-num" style="font-size:21px;">${s.conversionRate || 0}%</div><div class="admin-kpi-sub">Tỷ lệ chuyển thành TK</div></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div style="font-weight:800; font-size:15px;">👥 Chi tiết từng tài khoản (${users.length})</div>
-          <div class="vocab-mode-tabs" id="adminFilterTabs">
-            <button class="vmode-btn ${adminUserFilter === "ALL" ? "active" : ""}" onclick="app.filterAdminUsers('ALL', this)">Tất cả (${users.length})</button>
-            <button class="vmode-btn ${adminUserFilter === "stable" ? "active" : ""}" onclick="app.filterAdminUsers('stable', this)">🌟 Ổn định (${s.stableUsers || 0})</button>
-            <button class="vmode-btn ${adminUserFilter === "casual" ? "active" : ""}" onclick="app.filterAdminUsers('casual', this)">🚶 Vãng lai (${s.casualUsers || 0})</button>
+      <div class="adm-wrap">
+        <!-- 1. HÀNG 4 THẺ KPI GỌN SẠCH -->
+        <div class="admin-kpi-grid">
+          <div class="admin-kpi-card k-online">
+            <div class="admin-kpi-lbl">🟢 Đang online</div>
+            <div class="admin-kpi-num" style="color:#0369a1;">${s.onlineNow || 0}</div>
+            <div class="admin-kpi-sub">${s.onlineUsers || 0} tài khoản • ${s.onlineGuests || 0} khách</div>
+          </div>
+          <div class="admin-kpi-card k-stable">
+            <div class="admin-kpi-lbl">🌟 Học ổn định</div>
+            <div class="admin-kpi-num" style="color:#15803d;">${stableN}</div>
+            <div class="admin-kpi-sub">${stablePct}% tài khoản học đều</div>
+          </div>
+          <div class="admin-kpi-card k-guest">
+            <div class="admin-kpi-lbl">🚶 Vãng lai</div>
+            <div class="admin-kpi-num" style="color:#b45309;">${s.totalTransient || 0}</div>
+            <div class="admin-kpi-sub">${guestN} khách • ${casualN} TK ít dùng</div>
+          </div>
+          <div class="admin-kpi-card k-total">
+            <div class="admin-kpi-lbl">👥 Tổng tài khoản</div>
+            <div class="admin-kpi-num" style="color:#9f1239;">${s.totalUsers || 0}</div>
+            <div class="admin-kpi-sub">Trên ${s.totalVisitors || 0} thiết bị ghé web</div>
           </div>
         </div>
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Tài khoản</th>
-                <th>Phân loại</th>
-                <th>Câu làm</th>
-                <th>Đề nộp</th>
-                <th>Từ thuộc</th>
-                <th>Hỏi AI</th>
-                <th>Ngày học</th>
-                <th>Gần nhất</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      </div>
 
-      ${renderAdminFeedbackCard(adminStatsCache.feedback)}
+        <!-- 2. BIỂU ĐỒ TRỰC QUAN 2 CỘT -->
+        <div class="adm-visual-grid">
+          <div class="card adm-vis-card">
+            <div class="adm-sec-title">📊 Cơ cấu người dùng</div>
+            <div class="adm-donut-row">
+              <div class="adm-donut-box">
+                <svg viewBox="0 0 110 110" width="110" height="110">
+                  <circle cx="55" cy="55" r="42" fill="none" stroke="#e2e8f0" stroke-width="14" />
+                  <circle cx="55" cy="55" r="42" fill="none" stroke="#64748b" stroke-width="14"
+                    stroke-dasharray="${lenGuest.toFixed(2)} ${C}" stroke-dashoffset="0" transform="rotate(-90 55 55)" />
+                  <circle cx="55" cy="55" r="42" fill="none" stroke="#f59e0b" stroke-width="14"
+                    stroke-dasharray="${lenCasual.toFixed(2)} ${C}" stroke-dashoffset="-${lenGuest.toFixed(2)}" transform="rotate(-90 55 55)" />
+                  <circle cx="55" cy="55" r="42" fill="none" stroke="#16a34a" stroke-width="14"
+                    stroke-dasharray="${lenStable.toFixed(2)} ${C}" stroke-dashoffset="-${(lenGuest + lenCasual).toFixed(2)}" transform="rotate(-90 55 55)" />
+                </svg>
+                <div class="adm-donut-center">
+                  <strong>${stableN + casualN + guestN}</strong>
+                  <span>Tổng</span>
+                </div>
+              </div>
+              <div class="adm-legend">
+                <div class="adm-leg-item">
+                  <span class="adm-dot" style="background:#16a34a;"></span>
+                  <span class="adm-leg-name">Tài khoản ổn định</span>
+                  <strong>${stableN}</strong>
+                </div>
+                <div class="adm-leg-item">
+                  <span class="adm-dot" style="background:#f59e0b;"></span>
+                  <span class="adm-leg-name">Tài khoản ít dùng</span>
+                  <strong>${casualN}</strong>
+                </div>
+                <div class="adm-leg-item">
+                  <span class="adm-dot" style="background:#64748b;"></span>
+                  <span class="adm-leg-name">Khách chưa đăng ký</span>
+                  <strong>${guestN}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card adm-vis-card">
+            <div class="adm-sec-title">📈 Khách ghé thăm &amp; Chuyển đổi</div>
+            <div class="adm-bars">
+              <div class="adm-bar-row">
+                <div class="adm-bar-head"><span>Khách hôm nay</span><strong>${s.todayGuests || 0}</strong></div>
+                <div class="adm-bar-track"><div class="adm-bar-fill" style="width:${barToday}%; background:#0284c7;"></div></div>
+              </div>
+              <div class="adm-bar-row">
+                <div class="adm-bar-head"><span>Khách 7 ngày qua</span><strong>${s.last7dGuests || 0}</strong></div>
+                <div class="adm-bar-track"><div class="adm-bar-fill" style="width:${bar7d}%; background:#f59e0b;"></div></div>
+              </div>
+              <div class="adm-bar-row">
+                <div class="adm-bar-head"><span>Tỷ lệ chuyển thành tài khoản</span><strong style="color:#9f1239;">${convPct}%</strong></div>
+                <div class="adm-bar-track"><div class="adm-bar-fill" style="width:${convPct}%; background:#9f1239;"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. BẢNG TÀI KHOẢN GỌN DỄ QUÉT -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div style="font-weight:800; font-size:15px;">👥 Danh sách tài khoản (${filtered.length}/${users.length})</div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <input id="adminUserSearchInput" type="text" class="adm-search-inp" placeholder="🔍 Tìm tên / @user..." value="${escapeHtml(adminSearchQuery)}" oninput="app.searchAdminUsers(this.value)" />
+              <div class="vocab-mode-tabs" id="adminFilterTabs">
+                <button class="vmode-btn ${adminUserFilter === "ALL" ? "active" : ""}" onclick="app.filterAdminUsers('ALL', this)">Tất cả (${users.length})</button>
+                <button class="vmode-btn ${adminUserFilter === "stable" ? "active" : ""}" onclick="app.filterAdminUsers('stable', this)">🌟 Ổn định (${stableN})</button>
+                <button class="vmode-btn ${adminUserFilter === "casual" ? "active" : ""}" onclick="app.filterAdminUsers('casual', this)">🚶 Ít dùng (${casualN})</button>
+              </div>
+            </div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Tài khoản</th>
+                  <th>Trạng thái</th>
+                  <th style="text-align:center;">Câu làm</th>
+                  <th style="text-align:center;">Đề nộp</th>
+                  <th style="text-align:center;">Từ thuộc</th>
+                  <th style="text-align:center;">Hỏi AI</th>
+                  <th style="text-align:center;">Ngày học</th>
+                  <th>Hoạt động cuối</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+
+        ${renderAdminFeedbackCard(adminStatsCache.feedback)}
+      </div>
     `;
   }
 
@@ -5217,6 +5314,7 @@
     clearAiChat,
     loadAdminStats,
     filterAdminUsers,
+    searchAdminUsers,
     openFeedbackModal,
     closeFeedbackModal,
     selectFeedbackCategory,
