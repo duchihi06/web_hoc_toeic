@@ -5077,7 +5077,8 @@
     erSeekRange,
     erCycleSpeed,
     erSubmitExam,
-    erExitRunner
+    erExitRunner,
+    showToast
   };
 
   if (document.readyState === "loading") {
