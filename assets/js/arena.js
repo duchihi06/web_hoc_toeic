@@ -450,7 +450,14 @@
     render();
   }
 
+  function syncBattleBodyClass() {
+    const arenaView = document.getElementById("view-arena");
+    const isActiveView = !arenaView || arenaView.classList.contains("active");
+    document.body.classList.toggle("arena-battle-mode", isActiveView && screen === "battle");
+  }
+
   function render() {
+    syncBattleBodyClass();
     const root = document.getElementById("arenaRoot");
     if (!root) return;
 
@@ -625,10 +632,13 @@
       }).join("");
 
       root.innerHTML = stageHtml + `
-        <div class="card ar-q-card ${iAmFrozen ? "ar-q-frozen" : ""}" style="margin-top:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <span class="ar-diff-pill ${diffClass}">Độ khó: ${q.diff} • Sát thương -${q.dmg} HP</span>
-            <button class="btn-outline btn-sm" onclick="arena.backToLobby()">← Thoát trận</button>
+        <div class="card ar-q-card ${iAmFrozen ? "ar-q-frozen" : ""}" style="margin-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+            <span class="ar-diff-pill ${diffClass}">Độ khó: ${q.diff} • Đúng -${q.dmg} HP • Sai -${Math.max(5, Math.round(q.dmg / 2))} HP</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="ar-kbd-hint">⌨️ Phím A–D / 1–4</span>
+              <button class="btn-outline btn-sm" onclick="arena.backToLobby()">← Thoát trận</button>
+            </div>
           </div>
           <div class="ar-word-box">
             <div class="ar-word-main">${esc(q.word)}</div>
@@ -641,6 +651,20 @@
     }
   }
 
+  document.addEventListener("keydown", (e) => {
+    if (screen !== "battle" || !match || match.status !== "playing") return;
+    const arenaView = document.getElementById("view-arena");
+    if (arenaView && !arenaView.classList.contains("active")) return;
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    const key = String(e.key || "").toLowerCase();
+    const map = { a: 0, "1": 0, b: 1, "2": 1, c: 2, "3": 2, d: 3, "4": 3 };
+    if (key in map) {
+      e.preventDefault();
+      pickAnswer(map[key]);
+    }
+  });
+
   window.arena = {
     init() {
       if (!match) screen = "lobby";
@@ -648,6 +672,7 @@
     },
     leave() {
       clearTimers();
+      document.body.classList.remove("arena-battle-mode");
     },
     selectFighter(id) { selectedFighter = id; render(); },
     setQuestionCount(val) {
