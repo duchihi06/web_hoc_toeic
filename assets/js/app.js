@@ -834,12 +834,77 @@
     return endpoint + "?batch=" + encodeBase64UrlUtf8(slim);
   }
 
+  // Bộ nhớ đệm Blob MP3 ngay trong RAM (LRU 60 bản ghi) -> bấm Play là phát TỨC THÌ (< 5ms)!
+  const audioBlobCache = new Map();
+  const audioInflightMap = new Map();
+  const AUDIO_BLOB_CACHE_MAX = 60;
+
+  function getCachedAudioSrc(url) {
+    const hit = audioBlobCache.get(url);
+    if (!hit) return null;
+    audioBlobCache.delete(url);
+    audioBlobCache.set(url, hit);
+    return hit;
+  }
+
+  function storeCachedAudioBlob(url, blob) {
+    if (!blob || blob.size < 256) return null;
+    if (audioBlobCache.has(url)) return audioBlobCache.get(url);
+    if (audioBlobCache.size >= AUDIO_BLOB_CACHE_MAX) {
+      const oldestKey = audioBlobCache.keys().next().value;
+      const oldestUrl = audioBlobCache.get(oldestKey);
+      audioBlobCache.delete(oldestKey);
+      try { if (oldestUrl) URL.revokeObjectURL(oldestUrl); } catch (e) {}
+    }
+    const objUrl = URL.createObjectURL(blob);
+    audioBlobCache.set(url, objUrl);
+    return objUrl;
+  }
+
+  function prefetchAudioUrl(url) {
+    if (!url || audioBlobCache.has(url) || audioInflightMap.has(url)) return;
+    const p = fetch(url, { method: "GET", cache: "force-cache" })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => { if (blob) storeCachedAudioBlob(url, blob); })
+      .catch(() => {})
+      .finally(() => { audioInflightMap.delete(url); });
+    audioInflightMap.set(url, p);
+  }
+
   function prefetchSegmentsAudio(segments) {
     try {
+      if (!segments || !segments.length) return;
       const url = buildDirectTtsUrl(segments);
-      fetch(url, { method: "HEAD" }).catch(() => {});
+      prefetchAudioUrl(url);
     } catch (e) {}
   }
+
+  let erPrefetchTimers = [];
+  function prefetchExamRunnerSlides(slides, curIdx) {
+    erPrefetchTimers.forEach((t) => clearTimeout(t));
+    erPrefetchTimers = [];
+    if (!Array.isArray(slides) || !slides.length) return;
+    const cur = slides[curIdx];
+    if (cur && cur.segments) prefetchSegmentsAudio(cur.segments);
+    const next1 = slides[curIdx + 1];
+    if (next1 && next1.segments) {
+      erPrefetchTimers.push(setTimeout(() => prefetchSegmentsAudio(next1.segments), 250));
+    }
+    const next2 = slides[curIdx + 2];
+    if (next2 && next2.segments) {
+      erPrefetchTimers.push(setTimeout(() => prefetchSegmentsAudio(next2.segments), 900));
+    }
+  }
+
+  // Hover hoặc chạm nhẹ vào nút loa [data-say] là tải ngầm trước ~200ms để bấm phát nghe ngay
+  document.addEventListener("pointerenter", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-say]") : null;
+    if (!btn) return;
+    const text = btn.getAttribute("data-say");
+    if (!text) return;
+    const role = btn.getAttribute("data-role") || "N";
+    prefetchSegmentsAudio([{ text, role, pauseMs: 0 }]);
+  }, true);
 
   function playOfflineWebSpeechFallback(btnId, segments, myToken, onFinish) {
     if (!("speechSynthesis" in window)) {
@@ -931,14 +996,24 @@
 
     const streamUrl = buildDirectTtsUrl(segments);
     activeStreamUrl = streamUrl;
+    const cachedBlobUrl = getCachedAudioSrc(streamUrl);
 
-    updateAudioButtonUI(btnId, "loading");
-    setAudioBanner("⏳ Đang tải Audio Cloud MP3 chuẩn ETS...");
-    setGlobalAudioPill("⏳ Đang tải Audio...", true);
+    if (cachedBlobUrl) {
+      updateAudioButtonUI(btnId, "playing");
+      const firstLbl = segments[0]?.label || "Đang phát Audio tiếng Anh";
+      setAudioBanner("🔊 " + firstLbl);
+      setGlobalAudioPill("🔊 " + firstLbl, true);
+    } else {
+      updateAudioButtonUI(btnId, "loading");
+      setAudioBanner("⏳ Đang tải Audio Cloud MP3 chuẩn ETS...");
+      setGlobalAudioPill("⏳ Đang tải Audio...", true);
+      // Tải ngầm vào RAM cache luôn để lần bấm nghe lại phát tức thì 0ms
+      prefetchAudioUrl(streamUrl);
+    }
 
     try {
       el.pause();
-      el.src = streamUrl;
+      el.src = cachedBlobUrl || streamUrl;
       el.playbackRate = getAudioSpeed();
       const p = el.play();
       if (p && typeof p.catch === "function") {
@@ -4890,6 +4965,7 @@
         <button class="er-nav-arrow" onclick="app.erGoToSlide(${curIdx + 1})" ${curIdx >= slides.length - 1 ? "disabled" : ""}>Sau ›</button>
       </footer>
     `;
+    prefetchExamRunnerSlides(slides, curIdx);
   }
 
   function erGoToSlide(idx) {

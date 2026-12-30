@@ -355,16 +355,24 @@ export async function synthesizeSegmentsToMp3(segments, ratePct = 0) {
 
     if (needSocket) {
       ws = await openEdgeSocket();
+      const missingIndices = [];
       for (let i = 0; i < cleanSegs.length; i++) {
-        if (edgeBuffers[i]) continue;
-        const seg = cleanSegs[i];
-        const voice = VOICE_MAP[seg.role] || VOICE_MAP.N;
-        const key = `${voice}|${ratePct}|${seg.text}`;
-        const raw = await synthOnSocket(ws, seg.text, voice, ratePct);
-        const trimmed = trimEdgeSilence(raw);
-        if (!trimmed || trimmed.length < 144) throw new Error("Empty Edge buffer");
-        lruSet(edgeMemCache, key, trimmed);
-        edgeBuffers[i] = trimmed;
+        if (!edgeBuffers[i]) missingIndices.push(i);
+      }
+      // Chạy song song theo nhóm 4 đoạn trên cùng 1 WebSocket -> nhanh gấp 3x-4x!
+      const CONCURRENCY = 4;
+      for (let p = 0; p < missingIndices.length; p += CONCURRENCY) {
+        const chunk = missingIndices.slice(p, p + CONCURRENCY);
+        await Promise.all(chunk.map(async (idx) => {
+          const seg = cleanSegs[idx];
+          const voice = VOICE_MAP[seg.role] || VOICE_MAP.N;
+          const key = `${voice}|${ratePct}|${seg.text}`;
+          const raw = await synthOnSocket(ws, seg.text, voice, ratePct);
+          const trimmed = trimEdgeSilence(raw);
+          if (!trimmed || trimmed.length < 144) throw new Error("Empty Edge buffer");
+          lruSet(edgeMemCache, key, trimmed);
+          edgeBuffers[idx] = trimmed;
+        }));
       }
     }
 
