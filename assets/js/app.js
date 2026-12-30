@@ -5034,16 +5034,26 @@
     osc2.stop(startAt + dur + 0.03);
   }
 
+  let catMeowPlayer = null;
   function playCatMeow(el, toastMsg) {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        if (!catAudioCtx) catAudioCtx = new AC();
-        if (catAudioCtx.state === "suspended") catAudioCtx.resume();
-        const now = catAudioCtx.currentTime + 0.01;
-        // Kêu 2 tiếng "Meo~ meo~" dễ thương
-        synthesizeSingleMeow(catAudioCtx, now, 520, 0.34);
-        synthesizeSingleMeow(catAudioCtx, now + 0.40, 585, 0.38);
+      if (!catMeowPlayer) {
+        catMeowPlayer = new Audio("/audio/cat_meow.mp3?v=1");
+        catMeowPlayer.preload = "auto";
+      }
+      catMeowPlayer.currentTime = 0;
+      const p = catMeowPlayer.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            if (!catAudioCtx) catAudioCtx = new AC();
+            if (catAudioCtx.state === "suspended") catAudioCtx.resume();
+            const now = catAudioCtx.currentTime + 0.01;
+            synthesizeSingleMeow(catAudioCtx, now, 520, 0.34);
+            synthesizeSingleMeow(catAudioCtx, now + 0.40, 585, 0.38);
+          }
+        });
       }
     } catch {}
 
