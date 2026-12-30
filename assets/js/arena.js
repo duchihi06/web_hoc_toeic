@@ -89,6 +89,18 @@
     return { type: "heal", label: "💚 Hồi +10 HP!" };
   }
 
+  let hitSfxPlayer = null;
+  function playArenaHitSfx() {
+    try {
+      if (!hitSfxPlayer) {
+        hitSfxPlayer = new Audio("/audio/arena_hit_ua.m4a?v=1");
+        hitSfxPlayer.preload = "auto";
+      }
+      hitSfxPlayer.currentTime = 0;
+      hitSfxPlayer.play().catch(() => {});
+    } catch {}
+  }
+
   function triggerHitAnim(ev) {
     if (!ev || ev.id === lastRenderedEventId) return;
     lastRenderedEventId = ev.id;
@@ -96,6 +108,7 @@
       animState.banner = ev.text || "";
       return;
     }
+    playArenaHitSfx();
     const atk = ev.attackerSide;
     const def = atk === "p1" ? "p2" : "p1";
     animState = {
