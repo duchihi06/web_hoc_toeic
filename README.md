@@ -1,4 +1,4 @@
-# TOEIC cùng mduc — Nền tảng Luyện thi TOEIC 4 Kỹ Năng
+# TOEIC rất có ích — Nền tảng Luyện thi TOEIC 4 Kỹ Năng
 
 🌐 **Link công khai (24/7):** https://duciuoi.vercel.app
 

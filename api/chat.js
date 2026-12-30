@@ -1,5 +1,5 @@
 // Vercel Serverless Function: POST /api/chat
-// Trợ lý AI TOEIC cùng mduc — trả lời ngắn gọn, đúng trọng tâm, định dạng sạch đẹp 100%.
+// Trợ lý AI TOEIC rất có ích — trả lời ngắn gọn, đúng trọng tâm, định dạng sạch đẹp 100%.
 
 import { metric } from "@vercel/functions";
 import { getSessionUser, appendChatMessages } from "./_db.js";
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   }
 
   const systemPrompt = [
-    "Bạn là 'Trợ lý AI TOEIC cùng mduc' — gia sư TOEIC 4 kỹ năng trả lời bằng tiếng Việt CỰC KỲ NGẮN GỌN, SÚC TÍCH, ĐÚNG TRỌNG TÂM.",
+    "Bạn là 'Trợ lý AI TOEIC rất có ích' — gia sư TOEIC 4 kỹ năng trả lời bằng tiếng Việt CỰC KỲ NGẮN GỌN, SÚC TÍCH, ĐÚNG TRỌNG TÂM.",
     "QUY TẮC BẮT BUỘC:\n" +
     "- Đi thẳng ngay vào câu trả lời ở dòng đầu tiên. KHÔNG chào hỏi rườm rà, KHÔNG dẫn nhập dài dòng, KHÔNG tự ra thêm bài tập thử sức ở cuối trừ khi người học yêu cầu.\n" +
     "- Độ dài mục tiêu: chỉ 4–8 dòng ngắn gọn (khoảng 70–150 từ). Chỉ viết dài hơn nếu người học yêu cầu viết bài luận/email mẫu.\n" +
@@ -204,5 +204,5 @@ function buildLocalToeicReply(q, ctx) {
   if (/speaking|nói|phát âm|ngữ điệu/.test(s)) {
     return "**Bí quyết TOEIC Speaking 160–200:**\n- **Câu 1–2:** Ngắt nghỉ đúng dấu phẩy, bật rõ âm cuối.\n- **Câu 3–4 (Tả tranh):** *Tổng quan → Hành động chính → Chi tiết phụ → Bối cảnh*.\n- **Câu 8–10 (Lịch trình):** Chú ý dòng `(*Note)` để sửa thông tin sai ở Câu 9.\n- **Câu 11 (60s):** Chốt quan điểm ngay câu đầu + 2 lý do + 1 ví dụ ngắn.";
   }
-  return `**Trợ lý AI TOEIC cùng mduc** sẵn sàng hỗ trợ${ctx ? ` (${ctx})` : ""}!\n- Dán câu hỏi trắc nghiệm bạn đang phân vân để mình giải nhanh trong 4 dòng.\n- Hoặc hỏi gọn: *Phân biệt despite/although*, *Mẹo Part 2*, *Dàn ý Writing Câu 8*.`;
+  return `**Trợ lý AI TOEIC rất có ích** sẵn sàng hỗ trợ${ctx ? ` (${ctx})` : ""}!\n- Dán câu hỏi trắc nghiệm bạn đang phân vân để mình giải nhanh trong 4 dòng.\n- Hoặc hỏi gọn: *Phân biệt despite/although*, *Mẹo Part 2*, *Dàn ý Writing Câu 8*.`;
 }

@@ -3333,7 +3333,7 @@
   }
 
   // ===== TRỢ LÝ AI CHATBOT (TRẢ LỜI NGẮN GỌN + RENDER MARKDOWN SẠCH ĐẸP 100%) =====
-  const AI_WELCOME_MSG = "Chào bạn! Mình là **Trợ lý AI TOEIC cùng mduc** — giải đáp **ngắn gọn, đúng trọng tâm**.\n- Dán câu hỏi bạn đang vướng để xem đáp án & công thức 3 giây.\n- Hoặc bấm nhanh các nút gợi ý phía trên!";
+  const AI_WELCOME_MSG = "Chào bạn! Mình là **Trợ lý AI TOEIC rất có ích** — giải đáp **ngắn gọn, đúng trọng tâm**.\n- Dán câu hỏi bạn đang vướng để xem đáp án & công thức 3 giây.\n- Hoặc bấm nhanh các nút gợi ý phía trên!";
   const aiHistory = [{ role: "assistant", content: AI_WELCOME_MSG }];
 
   function formatInlineMd(escapedLine) {
