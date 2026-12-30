@@ -1292,8 +1292,8 @@
     recordExamHistory(curSet, skill, partCode);
     saveState();
     examAttemptStartedAt = 0;
-    if (skill === "listening") openListeningExam(curSet.id, partCode, true);
-    else openReadingExam(curSet.id, partCode, true);
+    if (skill === "listening") openListeningExam(curSet.id, partCode, true, true);
+    else openReadingExam(curSet.id, partCode, true, true);
     showToast("🎯 Đã nộp bài! Xem bảng điểm tổng quan hoặc bấm 'Xem giải chi tiết'.");
   }
 
@@ -2989,11 +2989,11 @@
             }
           }
           if (targetView === "listening" && state.currentView === "listening") {
-            if (listeningStage === 2 && targetDepth === 1) { backToListeningOverview(true); return; }
+            if (listeningStage === 2) { erExitRunner(true); return; }
             if (listeningStage > 0 && targetDepth === 0) { backToListeningCatalog(true); return; }
           }
           if (targetView === "reading" && state.currentView === "reading") {
-            if (readingStage === 2 && targetDepth === 1) { backToReadingOverview(true); return; }
+            if (readingStage === 2) { erExitRunner(true); return; }
             if (readingStage > 0 && targetDepth === 0) { backToReadingCatalog(true); return; }
           }
           if (targetView === "speaking" && state.currentView === "speaking" && speakingInPractice && targetDepth === 0) {
@@ -4027,12 +4027,18 @@
     }).join("");
   }
 
-  function openListeningExam(setId, partCode, fromPopState) {
+  function openListeningExam(setId, partCode, fromPopState, forceOverview) {
     if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
     stopAudio();
+    erCloseOverlaySilent();
     state.currentSetId = setId;
     state.listenPart = partCode;
     listeningOpenParts.add(partCode);
+    const prog = getListeningPartProgress(window.ETS_SETS[setId], partCode);
+    if (!forceOverview && !prog.submitted) {
+      enterExamQuestions("listening", setId, partCode, prog.answered > 0 ? "resume" : "start");
+      return;
+    }
     listeningStage = 1;
     listeningInPractice = true;
     const listenSel = document.getElementById("listenSetSelect");
@@ -4182,11 +4188,17 @@
     }).join("");
   }
 
-  function openReadingExam(setId, partCode, fromPopState) {
+  function openReadingExam(setId, partCode, fromPopState, forceOverview) {
     if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
+    erCloseOverlaySilent();
     state.currentSetId = setId;
     state.readPart = partCode;
     readingOpenParts.add(partCode);
+    const prog = getReadingPartProgress(window.ETS_SETS[setId], partCode);
+    if (!forceOverview && !prog.submitted) {
+      enterExamQuestions("reading", setId, partCode, prog.answered > 0 ? "resume" : "start");
+      return;
+    }
     readingStage = 1;
     readingInPractice = true;
     const readSel = document.getElementById("readSetSelect");
@@ -4563,36 +4575,392 @@
     `;
   }
 
+  // ===== FOCUS EXAM RUNNER (GIAO DIỆN PHÒNG THI TỪNG CÂU + ĐỒNG HỒ + DÃY SỐ TRÒN DƯỚI CÙNG) =====
+  let erState = null; // { skill, setId, partCode, mode, slides, curIdx, timerId, syncId, elapsedSec }
+
+  function erCloseOverlaySilent() {
+    if (erState) {
+      if (erState.timerId) clearInterval(erState.timerId);
+      if (erState.syncId) clearInterval(erState.syncId);
+      erState = null;
+    }
+    stopAudio();
+    document.getElementById("examRunnerOverlay")?.classList.add("hidden");
+  }
+
+  function buildExamSlides(skill, setObj, partCode) {
+    const slides = [];
+    if (skill === "listening") {
+      const pData = setObj.listening && setObj.listening[partCode];
+      if (!pData) return slides;
+      if (Array.isArray(pData.items)) {
+        pData.items.forEach((it, idx) => {
+          const uid = `${setObj.id}_${it.id}`;
+          const segs = partCode === "P1"
+            ? buildP1Segments(it, idx + 1)
+            : buildP2Segments(it, idx + 1);
+          slides.push({
+            kind: "single",
+            label: `Câu ${idx + 1}`,
+            numLabel: String(idx + 1),
+            img: it.img || "",
+            segments: segs,
+            transcript: partCode === "P1"
+              ? (it.options || []).map((o, i) => `(${"ABCD"[i]}) ${o}`).join("\n")
+              : `Q: ${it.question || ""}\n` + (it.options || []).map((o, i) => `(${"ABC"[i]}) ${o}`).join("\n"),
+            hideOptText: true,
+            questions: [{
+              uid,
+              no: idx + 1,
+              prompt: partCode === "P2" ? (it.question || "") : "",
+              options: it.options || ["", "", "", ""],
+              answer: it.answer,
+              explain: it.explain || it.viExplain || ""
+            }]
+          });
+        });
+      } else if (Array.isArray(pData.sets)) {
+        let qCounter = 0;
+        pData.sets.forEach((st, sIdx) => {
+          const qs = (st.questions || []).map((q) => {
+            qCounter++;
+            return {
+              uid: `${setObj.id}_${st.id}_${q.no}`,
+              no: qCounter,
+              prompt: q.q || q.question || "",
+              options: q.options || [],
+              answer: q.answer,
+              explain: q.explain || ""
+            };
+          });
+          const firstNo = qs[0]?.no || sIdx + 1;
+          const lastNo = qs[qs.length - 1]?.no || firstNo;
+          slides.push({
+            kind: "group",
+            label: qs.length > 1 ? `Câu ${firstNo}–${lastNo}` : `Câu ${firstNo}`,
+            numLabel: String(sIdx + 1),
+            img: st.img || "",
+            segments: buildP34Segments(st, partCode),
+            transcript: Array.isArray(st.lines)
+              ? st.lines.map((ln) => `${ln.role || "Speaker"}: ${ln.text}`).join("\n")
+              : (st.script || ""),
+            hideOptText: false,
+            questions: qs
+          });
+        });
+      }
+    } else {
+      const pData = setObj.reading && setObj.reading[partCode];
+      if (!pData) return slides;
+      if (Array.isArray(pData.items)) {
+        pData.items.forEach((it, idx) => {
+          slides.push({
+            kind: "single",
+            label: `Câu ${idx + 1}`,
+            numLabel: String(idx + 1),
+            img: "",
+            segments: null,
+            passageHtml: "",
+            hideOptText: false,
+            questions: [{
+              uid: `${setObj.id}_${it.id}`,
+              no: idx + 1,
+              prompt: it.question || it.q || "",
+              options: it.options || [],
+              answer: it.answer,
+              explain: it.explain || ""
+            }]
+          });
+        });
+      } else if (Array.isArray(pData.passages)) {
+        let qCounter = 0;
+        pData.passages.forEach((ps, pIdx) => {
+          const qs = (ps.questions || []).map((q) => {
+            qCounter++;
+            return {
+              uid: `${setObj.id}_${ps.id}_${q.no}`,
+              no: qCounter,
+              prompt: q.q || q.question || `Câu ${q.no}`,
+              options: q.options || [],
+              answer: q.answer,
+              explain: q.explain || ""
+            };
+          });
+          const firstNo = qs[0]?.no || pIdx + 1;
+          const lastNo = qs[qs.length - 1]?.no || firstNo;
+          slides.push({
+            kind: "group",
+            label: qs.length > 1 ? `Đoạn ${pIdx + 1} (Câu ${firstNo}–${lastNo})` : `Câu ${firstNo}`,
+            numLabel: String(pIdx + 1),
+            img: ps.img || "",
+            segments: null,
+            passageHtml: ps.text || ps.content || (Array.isArray(ps.docs) ? ps.docs.map((d) => `<div style="margin-bottom:10px;"><strong>${escapeHtml(d.title || "")}</strong><div>${escapeHtml(d.body || d.text || "")}</div></div>`).join("") : ""),
+            hideOptText: false,
+            questions: qs
+          });
+        });
+      }
+    }
+    return slides;
+  }
+
   function enterExamQuestions(skill, setId, partCode, mode) {
     const setObj = window.ETS_SETS && window.ETS_SETS[setId];
     if (!setObj) return;
+    erCloseOverlaySilent();
+
     state.currentSetId = setId;
-    if (mode !== "review") examAttemptStartedAt = Date.now();
-    const cleanName = stripDePrefix(setObj.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
-    if (skill === "listening") {
-      state.listenPart = partCode;
-      listeningStage = 2;
-      const pm = LISTENING_PARTS_META.find((p) => p.code === partCode);
-      const t = document.getElementById("listeningPracticeTitle");
-      if (t) t.textContent = `🎧 ${pm ? pm.title : partCode} — ${cleanName}`;
-      document.getElementById("listeningCatalogStage")?.classList.add("hidden");
-      document.getElementById("listeningOverviewStage")?.classList.add("hidden");
-      document.getElementById("listeningPracticeStage")?.classList.remove("hidden");
-      pushAppHistory("listening", 2);
-      loadListeningPart(partCode);
-    } else {
-      state.readPart = partCode;
-      readingStage = 2;
-      const pm = READING_PARTS_META.find((p) => p.code === partCode);
-      const t = document.getElementById("readingPracticeTitle");
-      if (t) t.textContent = `📖 ${pm ? pm.title.split("(")[0].trim() : partCode} — ${cleanName}`;
-      document.getElementById("readingCatalogStage")?.classList.add("hidden");
-      document.getElementById("readingOverviewStage")?.classList.add("hidden");
-      document.getElementById("readingPracticeStage")?.classList.remove("hidden");
-      pushAppHistory("reading", 2);
-      loadReadingPart(partCode);
+    if (skill === "listening") { state.listenPart = partCode; listeningStage = 2; }
+    else { state.readPart = partCode; readingStage = 2; }
+
+    const slides = buildExamSlides(skill, setObj, partCode);
+    if (!slides.length) {
+      showToast("Đề này chưa có câu hỏi.");
+      return;
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    const isReview = mode === "review";
+    if (!isReview) examAttemptStartedAt = Date.now();
+
+    // Jump to first unanswered slide when resuming or retrying wrong
+    let startIdx = 0;
+    if (mode === "resume" || mode === "retry-wrong") {
+      const found = slides.findIndex((sl) => sl.questions.some((q) => typeof state.answers[q.uid] !== "number"));
+      if (found >= 0) startIdx = found;
+    }
+
+    erState = {
+      skill, setId, partCode, mode, isReview, slides,
+      curIdx: startIdx,
+      elapsedSec: 0,
+      timerId: null,
+      syncId: null
+    };
+
+    const overlay = document.getElementById("examRunnerOverlay");
+    if (overlay) overlay.classList.remove("hidden");
+    pushAppHistory(skill, 2);
+    renderExamRunnerUI();
+
+    if (!isReview) {
+      erState.timerId = setInterval(() => {
+        if (!erState) return;
+        erState.elapsedSec++;
+        const clk = document.getElementById("erClockText");
+        if (clk) clk.textContent = formatDurationHMS(erState.elapsedSec);
+      }, 1000);
+    }
+
+    erState.syncId = setInterval(syncErAudioBar, 250);
+  }
+
+  function syncErAudioBar() {
+    if (!erState) return;
+    const el = document.getElementById("toeicCloudAudio");
+    const timeEl = document.getElementById("erAudioTime");
+    const slider = document.getElementById("erAudioSlider");
+    const playBtn = document.getElementById("erPlayBtn");
+    if (!el || !timeEl || !slider || !playBtn) return;
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+    const cur = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+    const fmt = (sec) => {
+      const s = Math.max(0, Math.floor(sec));
+      return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    };
+    timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+    if (dur > 0) slider.value = String(Math.round((cur / dur) * 1000));
+    playBtn.textContent = !el.paused && el.src ? "⏸" : "▶";
+  }
+
+  function renderExamRunnerUI() {
+    const overlay = document.getElementById("examRunnerOverlay");
+    if (!overlay || !erState) return;
+    const { skill, setId, partCode, isReview, slides, curIdx, elapsedSec } = erState;
+    const setObj = window.ETS_SETS[setId];
+    const cleanName = stripDePrefix(setObj.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    const sl = slides[curIdx] || slides[0];
+
+    const allQs = slides.flatMap((s) => s.questions);
+    const totalQ = allQs.length;
+    const answeredQ = allQs.filter((q) => typeof state.answers[q.uid] === "number").length;
+    const curSpeed = getAudioSpeed();
+
+    const audioBarHtml = sl.segments ? `
+      <div class="er-audio-bar">
+        <button class="er-play-btn" id="erPlayBtn" onclick="app.erTogglePlayAudio()" title="Phát / Tạm dừng">▶</button>
+        <span class="er-audio-time" id="erAudioTime">00:00 / 00:00</span>
+        <button class="er-seek-btn" onclick="app.erSeekDelta(-5)" title="Tua lùi 5 giây">↺5s</button>
+        <button class="er-seek-btn" onclick="app.erSeekDelta(5)" title="Tua tới 5 giây">5s↻</button>
+        <input class="er-slider" id="erAudioSlider" type="range" min="0" max="1000" value="0" oninput="app.erSeekRange(this.value)" />
+        <button class="er-speed-btn" id="erSpeedBtn" onclick="app.erCycleSpeed()" title="Đổi tốc độ đọc">${curSpeed}x</button>
+      </div>
+    ` : "";
+
+    const imgHtml = sl.img ? `
+      <div class="er-img-wrap">
+        <img class="er-img" src="${sl.img}" alt="${escapeHtml(sl.label)}" onclick="app.openLightbox('${sl.img}', '${escapeHtml(sl.label)}')" />
+        <div class="er-img-tools">
+          <button class="er-img-tool-btn" onclick="app.openLightbox('${sl.img}', '${escapeHtml(sl.label)}')" title="Phóng to ảnh HD">🔍 Phóng to ảnh</button>
+        </div>
+      </div>
+    ` : "";
+
+    const passageHtml = sl.passageHtml
+      ? `<div class="er-explain-box" style="background:#ffffff; margin-bottom:16px; white-space:pre-wrap; font-size:14.5px; color:#0f172a;">${sl.passageHtml}</div>`
+      : "";
+
+    const questionsHtml = sl.questions.map((q) => {
+      const chosen = state.answers[q.uid];
+      const letters = ["A", "B", "C", "D"];
+      const optsHtml = q.options.map((optText, oIdx) => {
+        let cls = "";
+        if (isReview) {
+          if (oIdx === q.answer) cls = "correct";
+          else if (chosen === oIdx && oIdx !== q.answer) cls = "wrong";
+        } else if (chosen === oIdx) {
+          cls = "selected";
+        }
+        const showText = !sl.hideOptText || isReview;
+        const cleanOpt = String(optText || "").replace(/^\(?[A-D]\)?[.)]?\s*/i, "");
+        return `<button class="er-radio-opt ${cls}" onclick="app.erSelectOption('${q.uid}', ${oIdx})">
+          <span class="er-radio-dot"></span>
+          <span><strong>(${letters[oIdx]})</strong>${showText && cleanOpt ? " " + escapeHtml(cleanOpt) : ""}</span>
+        </button>`;
+      }).join("");
+
+      const promptHtml = (!sl.hideOptText || isReview) && q.prompt
+        ? `<div style="font-size:15px; font-weight:700; color:#0f172a; margin:10px 0 8px 0;">${sl.questions.length > 1 ? `Câu ${q.no}. ` : ""}${escapeHtml(q.prompt)}</div>`
+        : (sl.questions.length > 1 ? `<div style="font-size:14px; font-weight:800; color:#9f1239; margin:12px 0 4px 0;">Câu ${q.no}:</div>` : "");
+
+      const expHtml = isReview && q.explain
+        ? `<div class="er-explain-box"><strong>💡 Giải thích:</strong> ${escapeHtml(q.explain)}</div>`
+        : "";
+
+      return `<div style="margin-bottom:14px;">${promptHtml}<div class="er-radio-list">${optsHtml}</div>${expHtml}</div>`;
+    }).join("");
+
+    const transcriptHtml = isReview && sl.transcript
+      ? `<details class="er-explain-box" open><summary style="font-weight:800; cursor:pointer;">📝 Transcript (Nội dung bài nghe)</summary><div style="white-space:pre-wrap; margin-top:8px;">${escapeHtml(sl.transcript)}</div></details>`
+      : "";
+
+    const navBtnsHtml = slides.map((s, idx) => {
+      const allAns = s.questions.every((q) => typeof state.answers[q.uid] === "number");
+      let cls = "";
+      if (isReview) {
+        const allOk = s.questions.every((q) => state.answers[q.uid] === q.answer);
+        cls = allOk ? "rev-ok" : "rev-bad";
+      } else if (allAns) {
+        cls = "answered";
+      }
+      if (idx === curIdx) cls += " active";
+      return `<button class="er-num-btn ${cls}" onclick="app.erGoToSlide(${idx})">${s.numLabel}</button>`;
+    }).join("");
+
+    overlay.innerHTML = `
+      <header class="er-topbar">
+        <div class="er-top-left">
+          <button class="er-exit-btn" onclick="app.erExitRunner(false)">← Thoát</button>
+          <span class="er-exam-name">${escapeHtml(cleanName)} • ${partCode}</span>
+        </div>
+        <div class="er-top-right">
+          ${!isReview ? `<span class="er-clock">⏱ <span id="erClockText">${formatDurationHMS(elapsedSec)}</span></span>` : '<span class="pill-blue">Chế độ xem giải chi tiết</span>'}
+          ${!isReview
+            ? '<button class="er-submit-btn" onclick="app.erSubmitExam()">Nộp bài</button>'
+            : '<button class="er-submit-btn" onclick="app.erExitRunner(false)">📊 Bảng điểm</button>'}
+        </div>
+      </header>
+      <div class="er-subbar">
+        <span>${escapeHtml(sl.label)} / ${slides.length}</span>
+        <span class="er-answered-pill">Số câu đã trả lời: <strong>${answeredQ}/${totalQ}</strong></span>
+      </div>
+      <div class="er-scroll">
+        <div class="er-card">
+          <div class="er-q-label">${escapeHtml(sl.label)}:</div>
+          ${audioBarHtml}
+          ${imgHtml}
+          ${passageHtml}
+          ${questionsHtml}
+          ${transcriptHtml}
+        </div>
+      </div>
+      <footer class="er-bottombar">
+        <button class="er-nav-arrow" onclick="app.erGoToSlide(${curIdx - 1})" ${curIdx <= 0 ? "disabled" : ""}>‹ Trước</button>
+        ${navBtnsHtml}
+        <button class="er-nav-arrow" onclick="app.erGoToSlide(${curIdx + 1})" ${curIdx >= slides.length - 1 ? "disabled" : ""}>Sau ›</button>
+      </footer>
+    `;
+  }
+
+  function erGoToSlide(idx) {
+    if (!erState || idx < 0 || idx >= erState.slides.length) return;
+    stopAudio();
+    erState.curIdx = idx;
+    renderExamRunnerUI();
+    document.querySelector(".er-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function erSelectOption(uid, optIdx) {
+    if (!erState || erState.isReview) return;
+    state.answers[uid] = optIdx;
+    saveState();
+    renderExamRunnerUI();
+  }
+
+  function erTogglePlayAudio() {
+    if (!erState) return;
+    const sl = erState.slides[erState.curIdx];
+    if (!sl || !sl.segments) return;
+    const el = document.getElementById("toeicCloudAudio");
+    if (el && el.src && !el.ended && el.dataset.erSlideKey === `${erState.setId}_${erState.partCode}_${erState.curIdx}`) {
+      if (el.paused) el.play().catch(() => {});
+      else el.pause();
+      syncErAudioBar();
+      return;
+    }
+    if (el) el.dataset.erSlideKey = `${erState.setId}_${erState.partCode}_${erState.curIdx}`;
+    playSegments("erPlayBtn", sl.segments, false);
+  }
+
+  function erSeekDelta(deltaSec) {
+    const el = document.getElementById("toeicCloudAudio");
+    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + deltaSec));
+    syncErAudioBar();
+  }
+
+  function erSeekRange(val) {
+    const el = document.getElementById("toeicCloudAudio");
+    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    el.currentTime = (Number(val) / 1000) * el.duration;
+    syncErAudioBar();
+  }
+
+  function erCycleSpeed() {
+    const speeds = [0.85, 1, 1.15];
+    const cur = getAudioSpeed();
+    const next = speeds[(speeds.indexOf(cur) + 1) % speeds.length] || 1;
+    changeAudioSpeed(String(next));
+    const btn = document.getElementById("erSpeedBtn");
+    if (btn) btn.textContent = next + "x";
+  }
+
+  function erSubmitExam() {
+    if (!erState) return;
+    const { skill, setId, partCode } = erState;
+    submitPartTest(skill, partCode);
+  }
+
+  function erExitRunner(fromPopState) {
+    if (!erState) return;
+    const { skill, setId, partCode, isReview } = erState;
+    erCloseOverlaySilent();
+    if (isReview) {
+      if (skill === "listening") openListeningExam(setId, partCode, fromPopState, true);
+      else openReadingExam(setId, partCode, fromPopState, true);
+    } else {
+      if (skill === "listening") backToListeningCatalog(fromPopState);
+      else backToReadingCatalog(fromPopState);
+    }
   }
 
   function retryWrongExam(skill, setId, partCode) {
@@ -4708,7 +5076,15 @@
     backToReadingOverview,
     enterExamQuestions,
     retryWrongExam,
-    retakeFullExam
+    retakeFullExam,
+    erGoToSlide,
+    erSelectOption,
+    erTogglePlayAudio,
+    erSeekDelta,
+    erSeekRange,
+    erCycleSpeed,
+    erSubmitExam,
+    erExitRunner
   };
 
   if (document.readyState === "loading") {
