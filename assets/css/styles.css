@@ -4212,3 +4212,26 @@ kbd {
   20%  { opacity: 1; transform: translate(-50%, -8px) scale(1.03); }
   100% { opacity: 0; transform: translate(-50%, -42px) scale(0.96); }
 }
+
+/* ===== NÚT ICON ZALO NHỎ GỌN BÊN CẠNH NÚT HỎI AI ===== */
+.zalo-fab {
+  position: fixed;
+  right: 150px;
+  bottom: 22px;
+  z-index: 950;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #0068ff;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 104, 255, 0.34);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.zalo-fab:hover {
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 10px 24px rgba(0, 104, 255, 0.42);
+}
