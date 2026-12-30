@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261226x" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261226y" />
 </head>
 <body>
   <div class="app-shell">
@@ -114,11 +114,14 @@
             <div id="listeningPartAccordion" class="lc-accordion-list"></div>
           </div>
 
-          <!-- BƯỚC 2: PHÒNG LÀM BÀI CỦA 1 ĐỀ CỤ THỂ -->
+          <!-- BƯỚC 2: TỔNG QUAN ĐỀ THI -->
+          <div id="listeningOverviewStage" class="hidden"></div>
+
+          <!-- BƯỚC 3: PHÒNG LÀM BÀI -->
           <div id="listeningPracticeStage" class="hidden">
             <div class="page-header">
               <div>
-                <button class="back-link-btn" onclick="app.backToListeningCatalog()">← Danh sách 4 Part &amp; Đề</button>
+                <button class="back-link-btn" onclick="app.backToListeningOverview()">← Tổng quan đề thi</button>
                 <h2 id="listeningPracticeTitle">🎧 Listening</h2>
               </div>
               <div class="set-picker-box hidden">
@@ -177,11 +180,14 @@
             <div id="readingPartAccordion" class="lc-accordion-list"></div>
           </div>
 
-          <!-- BƯỚC 2: PHÒNG LÀM BÀI CỦA 1 ĐỀ READING CỤ THỂ -->
+          <!-- BƯỚC 2: TỔNG QUAN ĐỀ THI READING -->
+          <div id="readingOverviewStage" class="hidden"></div>
+
+          <!-- BƯỚC 3: PHÒNG LÀM BÀI READING -->
           <div id="readingPracticeStage" class="hidden">
             <div class="page-header">
               <div>
-                <button class="back-link-btn" onclick="app.backToReadingCatalog()">← Danh sách 3 Part &amp; Đề</button>
+                <button class="back-link-btn" onclick="app.backToReadingOverview()">← Tổng quan đề thi</button>
                 <h2 id="readingPracticeTitle">📖 Reading</h2>
               </div>
               <div class="set-picker-box hidden">
@@ -476,64 +482,64 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="data/vocab.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t1.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t2.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t3.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t4.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t5.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t6.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t7.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t8.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t9.js?v=20261226x"></script>
-  <script src="data/ets2027/data_ets2027_t10.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t2.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t3.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t4.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t5.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t6.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t7.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t8.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t9.js?v=20261226x"></script>
-  <script src="data/ets2024/data_ets2024_t10.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t2.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t3.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t4.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t5.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t6.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t7.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t8.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t9.js?v=20261226x"></script>
-  <script src="data/ets2023/data_ets2023_t10.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t2.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t3.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t4.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t5.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t6.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t7.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t8.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t9.js?v=20261226x"></script>
-  <script src="data/ets2022/data_ets2022_t10.js?v=20261226x"></script>
-  <script src="data/ets2021/data_ets2021.js?v=20261226x"></script>
-  <script src="data/ets2021/data_ets2021_t2.js?v=20261226x"></script>
-  <script src="data/ets2021/data_ets2021_t3.js?v=20261226x"></script>
-  <script src="data/ets2021/data_ets2021_t4.js?v=20261226x"></script>
-  <script src="data/ets2021/data_ets2021_t5.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t2.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t3.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t4.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t5.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t6.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t7.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t8.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t9.js?v=20261226x"></script>
-  <script src="data/ets2020/data_ets2020_t10.js?v=20261226x"></script>
-  <script src="data/data_sw.js?v=20261226x"></script>
-  <script src="assets/js/app.js?v=20261226x"></script>
+  <script src="data/vocab.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t1.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t2.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t3.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t4.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t5.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t6.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t7.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t8.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t9.js?v=20261226y"></script>
+  <script src="data/ets2027/data_ets2027_t10.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t2.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t3.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t4.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t5.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t6.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t7.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t8.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t9.js?v=20261226y"></script>
+  <script src="data/ets2024/data_ets2024_t10.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t2.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t3.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t4.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t5.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t6.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t7.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t8.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t9.js?v=20261226y"></script>
+  <script src="data/ets2023/data_ets2023_t10.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t2.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t3.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t4.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t5.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t6.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t7.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t8.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t9.js?v=20261226y"></script>
+  <script src="data/ets2022/data_ets2022_t10.js?v=20261226y"></script>
+  <script src="data/ets2021/data_ets2021.js?v=20261226y"></script>
+  <script src="data/ets2021/data_ets2021_t2.js?v=20261226y"></script>
+  <script src="data/ets2021/data_ets2021_t3.js?v=20261226y"></script>
+  <script src="data/ets2021/data_ets2021_t4.js?v=20261226y"></script>
+  <script src="data/ets2021/data_ets2021_t5.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t2.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t3.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t4.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t5.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t6.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t7.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t8.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t9.js?v=20261226y"></script>
+  <script src="data/ets2020/data_ets2020_t10.js?v=20261226y"></script>
+  <script src="data/data_sw.js?v=20261226y"></script>
+  <script src="assets/js/app.js?v=20261226y"></script>
 
   <!-- MODAL GỬI GÓP Ý / FEEDBACK (CHỈ ADMIN ĐỌC ĐƯỢC) -->
   <div id="feedbackModal" class="fb-backdrop hidden" onclick="if(event.target===this) app.closeFeedbackModal()">

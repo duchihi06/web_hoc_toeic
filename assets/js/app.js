@@ -119,7 +119,8 @@
       correct,
       total,
       pct,
-      score10
+      score10,
+      durationSec: examAttemptStartedAt ? Math.max(1, Math.round((Date.now() - examAttemptStartedAt) / 1000)) : 0
     });
     if (state.historyLog.length > 80) state.historyLog = state.historyLog.slice(0, 80);
     renderDashboardAuthAndHistory();
@@ -1290,9 +1291,10 @@
     state.submittedParts[scopeKey] = true;
     recordExamHistory(curSet, skill, partCode);
     saveState();
-    if (skill === "listening") loadListeningPart(partCode, true);
-    else loadReadingPart(partCode, true);
-    showToast("🎯 Đã nộp bài! Mời bạn xem kết quả và giải thích chi tiết.");
+    examAttemptStartedAt = 0;
+    if (skill === "listening") openListeningExam(curSet.id, partCode, true);
+    else openReadingExam(curSet.id, partCode, true);
+    showToast("🎯 Đã nộp bài! Xem bảng điểm tổng quan hoặc bấm 'Xem giải chi tiết'.");
   }
 
   function resetPartTest(skill, partCode) {
@@ -2986,13 +2988,13 @@
               return;
             }
           }
-          if (targetView === "listening" && state.currentView === "listening" && listeningInPractice && targetDepth === 0) {
-            backToListeningCatalog(true);
-            return;
+          if (targetView === "listening" && state.currentView === "listening") {
+            if (listeningStage === 2 && targetDepth === 1) { backToListeningOverview(true); return; }
+            if (listeningStage > 0 && targetDepth === 0) { backToListeningCatalog(true); return; }
           }
-          if (targetView === "reading" && state.currentView === "reading" && readingInPractice && targetDepth === 0) {
-            backToReadingCatalog(true);
-            return;
+          if (targetView === "reading" && state.currentView === "reading") {
+            if (readingStage === 2 && targetDepth === 1) { backToReadingOverview(true); return; }
+            if (readingStage > 0 && targetDepth === 0) { backToReadingCatalog(true); return; }
           }
           if (targetView === "speaking" && state.currentView === "speaking" && speakingInPractice && targetDepth === 0) {
             backToSpeakingCatalog(true);
@@ -3919,7 +3921,7 @@
         total++;
         const uid = `${setObj.id}_${it.id}`;
         const ans = state.answers[uid];
-        if (ans) {
+        if (typeof ans === "number") {
           answered++;
           if (ans === it.answer) correct++;
         }
@@ -3930,7 +3932,7 @@
           total++;
           const uid = `${setObj.id}_${st.id}_${q.no}`;
           const ans = state.answers[uid];
-          if (ans) {
+          if (typeof ans === "number") {
             answered++;
             if (ans === q.answer) correct++;
           }
@@ -3942,16 +3944,20 @@
 
   function showListeningCatalog() {
     stopAudio();
+    listeningStage = 0;
     listeningInPractice = false;
     document.getElementById("listeningCatalogStage")?.classList.remove("hidden");
+    document.getElementById("listeningOverviewStage")?.classList.add("hidden");
     document.getElementById("listeningPracticeStage")?.classList.add("hidden");
     renderListeningCatalog();
   }
 
   function backToListeningCatalog(fromPopState) {
     stopAudio();
+    listeningStage = 0;
     listeningInPractice = false;
     document.getElementById("listeningCatalogStage")?.classList.remove("hidden");
+    document.getElementById("listeningOverviewStage")?.classList.add("hidden");
     document.getElementById("listeningPracticeStage")?.classList.add("hidden");
     renderListeningCatalog();
     if (!fromPopState) pushAppHistory("listening", 0);
@@ -4021,28 +4027,26 @@
     }).join("");
   }
 
-  function openListeningExam(setId, partCode) {
+  function openListeningExam(setId, partCode, fromPopState) {
     if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
     stopAudio();
     state.currentSetId = setId;
     state.listenPart = partCode;
     listeningOpenParts.add(partCode);
+    listeningStage = 1;
     listeningInPractice = true;
-
     const listenSel = document.getElementById("listenSetSelect");
     if (listenSel) listenSel.value = setId;
-
-    const pm = LISTENING_PARTS_META.find((p) => p.code === partCode);
-    const cleanName = stripDePrefix(window.ETS_SETS[setId].name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
-    const titleEl = document.getElementById("listeningPracticeTitle");
-    if (titleEl) titleEl.textContent = `🎧 ${pm ? pm.title : partCode} — ${cleanName}`;
-
     document.getElementById("listeningCatalogStage")?.classList.add("hidden");
-    document.getElementById("listeningPracticeStage")?.classList.remove("hidden");
-    pushAppHistory("listening", 1);
+    document.getElementById("listeningPracticeStage")?.classList.add("hidden");
+    document.getElementById("listeningOverviewStage")?.classList.remove("hidden");
+    renderExamOverview("listening", setId, partCode);
+    if (!fromPopState) pushAppHistory("listening", 1);
     saveState();
-    loadListeningPart(partCode);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function backToListeningOverview(fromPopState) {
+    openListeningExam(state.currentSetId, state.listenPart, fromPopState);
   }
 
 
@@ -4077,7 +4081,7 @@
         total++;
         const uid = `${setObj.id}_${it.id}`;
         const ans = state.answers[uid];
-        if (ans) {
+        if (typeof ans === "number") {
           answered++;
           if (ans === it.answer) correct++;
         }
@@ -4088,7 +4092,7 @@
           total++;
           const uid = `${setObj.id}_${ps.id}_${q.no}`;
           const ans = state.answers[uid];
-          if (ans) {
+          if (typeof ans === "number") {
             answered++;
             if (ans === q.answer) correct++;
           }
@@ -4099,15 +4103,19 @@
   }
 
   function showReadingCatalog() {
+    readingStage = 0;
     readingInPractice = false;
     document.getElementById("readingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("readingOverviewStage")?.classList.add("hidden");
     document.getElementById("readingPracticeStage")?.classList.add("hidden");
     renderReadingCatalog();
   }
 
   function backToReadingCatalog(fromPopState) {
+    readingStage = 0;
     readingInPractice = false;
     document.getElementById("readingCatalogStage")?.classList.remove("hidden");
+    document.getElementById("readingOverviewStage")?.classList.add("hidden");
     document.getElementById("readingPracticeStage")?.classList.add("hidden");
     renderReadingCatalog();
     if (!fromPopState) pushAppHistory("reading", 0);
@@ -4174,27 +4182,25 @@
     }).join("");
   }
 
-  function openReadingExam(setId, partCode) {
+  function openReadingExam(setId, partCode, fromPopState) {
     if (!window.ETS_SETS || !window.ETS_SETS[setId]) return;
     state.currentSetId = setId;
     state.readPart = partCode;
     readingOpenParts.add(partCode);
+    readingStage = 1;
     readingInPractice = true;
-
     const readSel = document.getElementById("readSetSelect");
     if (readSel) readSel.value = setId;
-
-    const pm = READING_PARTS_META.find((p) => p.code === partCode);
-    const cleanName = stripDePrefix(window.ETS_SETS[setId].name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
-    const titleEl = document.getElementById("readingPracticeTitle");
-    if (titleEl) titleEl.textContent = `📖 ${pm ? pm.title.split("(")[0].trim() : partCode} — ${cleanName}`;
-
     document.getElementById("readingCatalogStage")?.classList.add("hidden");
-    document.getElementById("readingPracticeStage")?.classList.remove("hidden");
-    pushAppHistory("reading", 1);
+    document.getElementById("readingPracticeStage")?.classList.add("hidden");
+    document.getElementById("readingOverviewStage")?.classList.remove("hidden");
+    renderExamOverview("reading", setId, partCode);
+    if (!fromPopState) pushAppHistory("reading", 1);
     saveState();
-    loadReadingPart(partCode);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function backToReadingOverview(fromPopState) {
+    openReadingExam(state.currentSetId, state.readPart, fromPopState);
   }
 
   // ===== SPEAKING: CHIA 5 PART ĐỘC LẬP (ACCORDION) → BẤM PART XEM DANH SÁCH BÀI =====
@@ -4392,6 +4398,227 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+
+  // ===== MÀN HÌNH TỔNG QUAN ĐỀ THI (GAUGE + 4 THẺ + BIỂU ĐỒ LỊCH SỬ + DANH SÁCH BÀI) =====
+  let listeningStage = 0;
+  let readingStage = 0;
+  let examAttemptStartedAt = 0;
+
+  function formatDurationHMS(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function renderScoreHistoryChartSvg(entries) {
+    if (!entries || !entries.length) {
+      return '<div style="text-align:center; color:var(--text-muted); padding:22px 0; font-size:13.5px;">Chưa có lịch sử nộp bài cho đề này. Hoàn thành bài thi để xem biểu đồ tiến bộ!</div>';
+    }
+    const pts = entries.slice(0, 10).reverse();
+    const W = 520, H = 165, padL = 34, padR = 24, padT = 18, padB = 28;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const coords = pts.map((e, i) => {
+      const score = Math.max(0, Math.min(10, Number(e.score10) || 0));
+      const x = pts.length === 1 ? padL + plotW / 2 : padL + (i / (pts.length - 1)) * plotW;
+      const y = padT + plotH - (score / 10) * plotH;
+      return { x, y, score, idx: i + 1 };
+    });
+    const polyPoints = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const gridLines = [0, 5, 10].map((v) => {
+      const y = padT + plotH - (v / 10) * plotH;
+      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="3,3" />
+        <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${v}</text>`;
+    }).join("");
+    const dots = coords.map((c) => `
+      <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="2" />
+      <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#15803d">${c.score}</text>
+      <text x="${c.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">Lần ${c.idx}</text>
+    `).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; max-height:175px; display:block;">
+      ${gridLines}
+      ${coords.length > 1 ? `<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polyPoints}" />` : ""}
+      ${dots}
+    </svg>`;
+  }
+
+  function renderExamOverview(skill, setId, partCode) {
+    const cont = document.getElementById(skill === "listening" ? "listeningOverviewStage" : "readingOverviewStage");
+    const setObj = window.ETS_SETS && window.ETS_SETS[setId];
+    if (!cont || !setObj) return;
+
+    const isListen = skill === "listening";
+    const partsMeta = isListen ? LISTENING_PARTS_META : READING_PARTS_META;
+    const pm = partsMeta.find((p) => p.code === partCode) || { code: partCode, title: partCode };
+    const setsInPart = (isListen ? getListeningSets() : Object.values(window.ETS_SETS || {})).filter((s) =>
+      isListen ? countQuestionsInListeningPart(s, partCode) > 0 : countQuestionsInReadingPart(s, partCode) > 0
+    );
+    const setIndex = Math.max(0, setsInPart.findIndex((s) => s.id === setId));
+    const examNum = String(setIndex + 1).padStart(2, "0");
+    const cleanName = stripDePrefix(setObj.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    const examFullTitle = `Đề ${examNum}: ${cleanName}`;
+
+    const prog = isListen ? getListeningPartProgress(setObj, partCode) : getReadingPartProgress(setObj, partCode);
+    const histForExam = (state.historyLog || []).filter((h) => h.setId === setId && h.skill === skill && h.partCode === partCode);
+    const latestAttempt = histForExam[0] || null;
+    const attemptsCount = histForExam.length;
+    const hasResult = prog.submitted || attemptsCount > 0;
+
+    const pct = prog.submitted && prog.total > 0
+      ? Math.round((prog.correct / prog.total) * 100)
+      : (latestAttempt ? (Number(latestAttempt.pct) || 0) : 0);
+    const score10 = prog.submitted && prog.total > 0
+      ? ((prog.correct / prog.total) * 10).toFixed(1).replace(/\.0$/, "")
+      : (latestAttempt ? latestAttempt.score10 : "—");
+    const correctDisplay = prog.submitted
+      ? `${prog.correct}/${prog.total}`
+      : (latestAttempt ? `${latestAttempt.correct}/${latestAttempt.total}` : `0/${prog.total}`);
+    const wrongCount = prog.submitted ? Math.max(0, prog.total - prog.correct) : 0;
+    const passed = hasResult && pct >= 60;
+
+    const arcLen = 284.8;
+    const filledLen = hasResult ? Math.max(4, (pct / 100) * arcLen) : 0;
+    const strokeColor = !hasResult ? "#cbd5e1" : (passed ? "#16a34a" : "#f59e0b");
+    const statusText = !hasResult
+      ? "Sẵn sàng bắt đầu bài thi!"
+      : (passed ? "Chúc mừng bạn đã vượt qua bài thi!" : "Cố lên! Đạt ≥60% đúng để vượt qua.");
+    const statusColor = !hasResult ? "#64748b" : (passed ? "#16a34a" : "#d97706");
+
+    let cheerHtml = "";
+    if (hasResult) {
+      const cheerEmoji = pct >= 80 ? "😎" : (pct >= 60 ? "😊" : "💪");
+      const cheerText = pct >= 80
+        ? "Xuất sắc! Bạn đang nằm trong nhóm làm bài nổi bật nhất!"
+        : (pct >= 60
+          ? "Khá tốt! Ôn lại các câu sai để chạm mốc điểm tối đa nhé!"
+          : "Cố gắng lên! Hãy bấm Xem giải chi tiết và Làm lại câu sai nhé!");
+      cheerHtml = `<div class="eo-cheer-row"><span class="eo-cheer-emoji">${cheerEmoji}</span><div class="eo-cheer-bubble ${pct < 60 ? "warn" : ""}">${cheerText}</div></div>`;
+    }
+
+    let actionsHtml = "";
+    if (prog.submitted) {
+      actionsHtml = `
+        ${wrongCount > 0 ? `<button class="eo-btn-outline" onclick="app.retryWrongExam('${skill}', '${setId}', '${partCode}')">Làm lại câu sai (${wrongCount})</button>` : ""}
+        <button class="eo-btn-outline" onclick="app.enterExamQuestions('${skill}', '${setId}', '${partCode}', 'review')">Xem giải chi tiết</button>
+        <button class="eo-btn-solid" onclick="app.retakeFullExam('${skill}', '${setId}', '${partCode}')">Làm lại bài thi</button>
+      `;
+    } else if (prog.answered > 0) {
+      actionsHtml = `
+        <button class="eo-btn-solid" onclick="app.enterExamQuestions('${skill}', '${setId}', '${partCode}', 'resume')">▶ Tiếp tục làm bài (${prog.answered}/${prog.total} câu)</button>
+        <button class="eo-btn-outline" onclick="app.retakeFullExam('${skill}', '${setId}', '${partCode}')">Làm mới từ đầu</button>
+      `;
+    } else {
+      actionsHtml = `<button class="eo-btn-solid" onclick="app.enterExamQuestions('${skill}', '${setId}', '${partCode}', 'start')">▶ Bắt đầu làm bài (${prog.total} câu)</button>`;
+    }
+
+    const sidebarItemsHtml = setsInPart.map((s, idx) => {
+      const n = String(idx + 1).padStart(2, "0");
+      const sName = stripDePrefix(s.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+      const sProg = isListen ? getListeningPartProgress(s, partCode) : getReadingPartProgress(s, partCode);
+      const openFn = isListen ? `app.openListeningExam('${s.id}', '${partCode}')` : `app.openReadingExam('${s.id}', '${partCode}')`;
+      return `<button class="eo-side-item ${s.id === setId ? "active" : ""} ${sProg.submitted ? "done" : ""}" onclick="${openFn}">
+        <span class="eo-side-ico">${sProg.submitted ? "✓" : n}</span>
+        <span style="flex:1; min-width:0;">Đề ${n}: ${escapeHtml(sName)}</span>
+      </button>`;
+    }).join("");
+
+    const backCatalogFn = isListen ? "app.backToListeningCatalog()" : "app.backToReadingCatalog()";
+    cont.innerHTML = `
+      <div class="eo-breadcrumb">
+        <button class="eo-crumb-btn" onclick="app.navigate('dashboard')">Trang chủ</button><span>›</span>
+        <button class="eo-crumb-btn" onclick="${backCatalogFn}">${isListen ? "Listening" : "Reading"}</button><span>›</span>
+        <button class="eo-crumb-btn" onclick="${backCatalogFn}">${escapeHtml(pm.title.split("(")[0].trim())}</button><span>›</span>
+        <span class="eo-crumb-cur">${escapeHtml(examFullTitle)}</span>
+      </div>
+      <div class="eo-layout">
+        <div>
+          <h2 class="eo-title">${escapeHtml(examFullTitle)}</h2>
+          <div class="eo-subtitle">${latestAttempt ? `(Ghi nhận lần cuối lúc: ${escapeHtml(formatHistoryTime(latestAttempt.at))})` : `(${prog.total} câu hỏi • Chưa có lượt nộp bài)`}</div>
+          <div class="eo-top-grid">
+            <div class="eo-gauge-card">
+              <div class="eo-pass-pill">Điều kiện qua: 60% đúng</div>
+              <div class="eo-gauge-svg-wrap">
+                <svg viewBox="0 0 180 140" style="width:100%; height:100%;">
+                  <circle cx="90" cy="86" r="68" fill="none" stroke="#f1f5f9" stroke-width="11" stroke-dasharray="${arcLen} 428" stroke-linecap="round" transform="rotate(150 90 86)" />
+                  ${filledLen > 0 ? `<circle cx="90" cy="86" r="68" fill="none" stroke="${strokeColor}" stroke-width="11" stroke-dasharray="${filledLen.toFixed(1)} 428" stroke-linecap="round" transform="rotate(150 90 86)" />` : ""}
+                </svg>
+                <div class="eo-gauge-center"><div class="eo-gauge-lbl">Điểm của bạn</div><div class="eo-gauge-val" style="color:${statusColor};">${score10}</div></div>
+              </div>
+              <div class="eo-gauge-msg" style="color:${statusColor};">${statusText}</div>
+            </div>
+            <div class="eo-stats-2x2">
+              <div class="eo-stat-card"><div class="eo-stat-lbl">Số câu đúng</div><div class="eo-stat-row"><span class="eo-stat-ico green">?</span><span class="eo-stat-val">${correctDisplay}</span></div></div>
+              <div class="eo-stat-card"><div class="eo-stat-lbl">Thời gian làm bài</div><div class="eo-stat-row"><span class="eo-stat-ico orange">⏱</span><span class="eo-stat-val">${latestAttempt && latestAttempt.durationSec ? formatDurationHMS(latestAttempt.durationSec) : "00:00:00"}</span></div></div>
+              <div class="eo-stat-card"><div class="eo-stat-lbl">Độ chính xác</div><div class="eo-stat-row"><span class="eo-stat-ico blue">%</span><span class="eo-stat-val">${hasResult ? pct + "%" : "Chưa có"}</span></div></div>
+              <div class="eo-stat-card"><div class="eo-stat-lbl">Số lần làm bài</div><div class="eo-stat-row"><span class="eo-stat-ico red">▶</span><span class="eo-stat-val">${attemptsCount} lần</span></div></div>
+            </div>
+          </div>
+          ${cheerHtml}
+          <div class="eo-actions-row">${actionsHtml}</div>
+          <div class="eo-history-card"><div class="eo-history-title">🕒 Lịch sử làm bài kiểm tra</div>${renderScoreHistoryChartSvg(histForExam)}</div>
+        </div>
+        <aside class="eo-sidebar-card"><div class="eo-sidebar-title">Danh sách đề (${setsInPart.length})</div>${sidebarItemsHtml}</aside>
+      </div>
+    `;
+  }
+
+  function enterExamQuestions(skill, setId, partCode, mode) {
+    const setObj = window.ETS_SETS && window.ETS_SETS[setId];
+    if (!setObj) return;
+    state.currentSetId = setId;
+    if (mode !== "review") examAttemptStartedAt = Date.now();
+    const cleanName = stripDePrefix(setObj.name).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    if (skill === "listening") {
+      state.listenPart = partCode;
+      listeningStage = 2;
+      const pm = LISTENING_PARTS_META.find((p) => p.code === partCode);
+      const t = document.getElementById("listeningPracticeTitle");
+      if (t) t.textContent = `🎧 ${pm ? pm.title : partCode} — ${cleanName}`;
+      document.getElementById("listeningCatalogStage")?.classList.add("hidden");
+      document.getElementById("listeningOverviewStage")?.classList.add("hidden");
+      document.getElementById("listeningPracticeStage")?.classList.remove("hidden");
+      pushAppHistory("listening", 2);
+      loadListeningPart(partCode);
+    } else {
+      state.readPart = partCode;
+      readingStage = 2;
+      const pm = READING_PARTS_META.find((p) => p.code === partCode);
+      const t = document.getElementById("readingPracticeTitle");
+      if (t) t.textContent = `📖 ${pm ? pm.title.split("(")[0].trim() : partCode} — ${cleanName}`;
+      document.getElementById("readingCatalogStage")?.classList.add("hidden");
+      document.getElementById("readingOverviewStage")?.classList.add("hidden");
+      document.getElementById("readingPracticeStage")?.classList.remove("hidden");
+      pushAppHistory("reading", 2);
+      loadReadingPart(partCode);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function retryWrongExam(skill, setId, partCode) {
+    const setObj = window.ETS_SETS && window.ETS_SETS[setId];
+    if (!setObj) return;
+    const qList = getPartQuestionsList(setObj, skill, partCode);
+    let cleared = 0;
+    qList.forEach((q) => { if (state.answers[q.uid] !== q.answer) { delete state.answers[q.uid]; cleared++; } });
+    const scopeKey = getScopeKey(setId, skill, partCode);
+    if (state.submittedParts) delete state.submittedParts[scopeKey];
+    saveState();
+    enterExamQuestions(skill, setId, partCode, "retry-wrong");
+    showToast(`🔁 Đã mở lại ${cleared} câu sai để bạn luyện lại!`);
+  }
+
+  function retakeFullExam(skill, setId, partCode) {
+    const setObj = window.ETS_SETS && window.ETS_SETS[setId];
+    if (!setObj) return;
+    getPartQuestionsList(setObj, skill, partCode).forEach((q) => { delete state.answers[q.uid]; });
+    const scopeKey = getScopeKey(setId, skill, partCode);
+    if (state.submittedParts) delete state.submittedParts[scopeKey];
+    saveState();
+    enterExamQuestions(skill, setId, partCode, "start");
+    showToast("🔄 Bắt đầu lượt làm bài mới!");
+  }
+
   window.app = {
     state,
     navigate,
@@ -4476,7 +4703,12 @@
     backToSpeakingCatalog,
     toggleWritingPartAccordion,
     openWritingTask,
-    backToWritingCatalog
+    backToWritingCatalog,
+    backToListeningOverview,
+    backToReadingOverview,
+    enterExamQuestions,
+    retryWrongExam,
+    retakeFullExam
   };
 
   if (document.readyState === "loading") {

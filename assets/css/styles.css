@@ -3600,3 +3600,52 @@ kbd {
   font-weight: 700;
   color: #9f1239;
 }
+
+/* ===== MÀN HÌNH TỔNG QUAN ĐỀ THI (GAUGE ĐIỂM + 4 THẺ + LỊCH SỬ + DANH SÁCH BÀI) ===== */
+.eo-breadcrumb { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:#64748b; margin-bottom:14px; }
+.eo-crumb-btn { background:none; border:none; padding:0; color:#64748b; font-size:13px; cursor:pointer; }
+.eo-crumb-btn:hover { color:#9f1239; text-decoration:underline; }
+.eo-crumb-cur { color:#9f1239; font-weight:700; }
+.eo-layout { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+@media (max-width:960px) { .eo-layout { grid-template-columns:1fr; } }
+.eo-title { font-size:21px; font-weight:800; color:#0f172a; margin:0 0 4px 0; }
+.eo-subtitle { font-size:13px; color:#64748b; margin-bottom:16px; }
+.eo-top-grid { display:grid; grid-template-columns:245px minmax(0,1fr); gap:14px; margin-bottom:16px; }
+@media (max-width:680px) { .eo-top-grid { grid-template-columns:1fr; } }
+.eo-gauge-card { position:relative; background:#ffffff; border:1px solid var(--border); border-radius:16px; padding:20px 14px 16px 14px; text-align:center; box-shadow:0 4px 14px rgba(15,23,42,0.04); }
+.eo-pass-pill { display:inline-block; background:#fff1f2; color:#9f1239; border:1px solid #fecdd3; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; margin-bottom:6px; }
+.eo-gauge-svg-wrap { position:relative; width:176px; height:134px; margin:0 auto; }
+.eo-gauge-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding-top:16px; }
+.eo-gauge-lbl { font-size:12px; color:#64748b; font-weight:600; }
+.eo-gauge-val { font-size:32px; font-weight:900; line-height:1.1; margin-top:2px; }
+.eo-gauge-msg { font-size:13px; font-weight:700; margin-top:6px; }
+.eo-stats-2x2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.eo-stat-card { background:#ffffff; border:1px solid var(--border); border-radius:14px; padding:15px 16px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 4px 14px rgba(15,23,42,0.03); }
+.eo-stat-lbl { font-size:13px; color:#64748b; font-weight:600; margin-bottom:10px; }
+.eo-stat-row { display:flex; align-items:center; gap:10px; }
+.eo-stat-ico { width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; color:#ffffff; flex-shrink:0; }
+.eo-stat-ico.green { background:#16a34a; }
+.eo-stat-ico.orange { background:#f59e0b; }
+.eo-stat-ico.blue { background:#0284c7; }
+.eo-stat-ico.red { background:#e11d48; }
+.eo-stat-val { font-size:16px; font-weight:800; color:#0f172a; }
+.eo-cheer-row { display:flex; align-items:center; justify-content:center; gap:10px; margin:14px 0 18px 0; }
+.eo-cheer-emoji { font-size:28px; }
+.eo-cheer-bubble { background:#166534; color:#ffffff; font-size:13px; font-weight:700; padding:9px 15px; border-radius:12px; max-width:340px; line-height:1.4; }
+.eo-cheer-bubble.warn { background:#b45309; }
+.eo-actions-row { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; margin:18px 0 22px 0; }
+.eo-btn-outline { background:#ffffff; color:#9f1239; border:1.5px solid #9f1239; border-radius:999px; padding:10px 22px; font-size:14px; font-weight:700; cursor:pointer; transition:all 0.15s ease; }
+.eo-btn-outline:hover { background:#fff1f2; transform:translateY(-1px); }
+.eo-btn-solid { background:#9f1239; color:#ffffff; border:1.5px solid #9f1239; border-radius:999px; padding:10px 24px; font-size:14px; font-weight:700; cursor:pointer; box-shadow:0 6px 16px rgba(159,18,57,0.25); transition:all 0.15s ease; }
+.eo-btn-solid:hover { background:#881337; transform:translateY(-1px); }
+.eo-history-card { background:#ffffff; border:1px solid var(--border); border-radius:16px; padding:18px 20px; box-shadow:0 4px 14px rgba(15,23,42,0.03); }
+.eo-history-title { text-align:center; font-size:16px; font-weight:800; color:#0284c7; margin-bottom:12px; }
+.eo-sidebar-card { background:#ffffff; border:1px solid var(--border); border-radius:16px; padding:16px; position:sticky; top:76px; max-height:calc(100vh - 104px); overflow-y:auto; box-shadow:0 4px 14px rgba(15,23,42,0.04); }
+.eo-sidebar-title { font-size:15px; font-weight:800; color:#0f172a; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #f1f5f9; }
+.eo-side-item { width:100%; display:flex; align-items:center; gap:10px; padding:10px 8px; border:none; border-bottom:1px solid #f1f5f9; background:transparent; text-align:left; font-size:13.5px; color:#334155; cursor:pointer; border-radius:8px; transition:background 0.14s ease; }
+.eo-side-item:last-child { border-bottom:none; }
+.eo-side-item:hover { background:#f8fafc; }
+.eo-side-item.active { color:#9f1239; font-weight:800; background:#fff1f2; }
+.eo-side-ico { width:22px; height:22px; border-radius:50%; background:#64748b; color:#ffffff; font-size:11px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.eo-side-item.active .eo-side-ico { background:#9f1239; }
+.eo-side-item.done .eo-side-ico { background:#16a34a; }
